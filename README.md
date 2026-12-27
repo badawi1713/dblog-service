@@ -37,6 +37,10 @@ Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
 
 `pnpm portfolio:import <berkas.json>` mengisi profil, proyek, dan pengalaman sekaligus. Perintah ini menolak jalan kalau salah satunya sudah terisi, jadi tulisan dari admin tidak tertimpa. Di server: `docker compose exec -T api node dist/cli/import-portfolio.js /dev/stdin < berkas.json`.
 
+## Memasukkan latihan dari Hevy
+
+Ekspor data dari aplikasi Hevy, lalu jalankan `pnpm hevy:import <workouts.csv>`. Setiap latihan menjadi catatan gym berstatus privat. Perintah ini boleh diulang dengan ekspor yang lebih baru: latihan yang sudah ada dilewati, jadi catatan yang sudah diedit tidak berubah. Foto tidak ada di dalam CSV, tambahkan lewat admin.
+
 ## Alamat API
 
 Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, message, details, request_id } }`.
