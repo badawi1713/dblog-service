@@ -24,6 +24,7 @@ export const profileSchema = z.strictObject({
     url: z.union([webUrl, z.string().regex(/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/)], 'Tulis alamat https:// atau mailto:.'),
   })).max(6, 'Maksimal 6 link.').default([]),
   photo_id: z.uuid().nullable().default(null),
+  birth_date: z.iso.date('Tanggal lahirnya belum benar.').refine((value) => value >= '1900-01-01' && value <= new Date().toISOString().slice(0, 10), 'Tanggal lahirnya belum benar.').nullable().default(null),
   updated_at: z.iso.datetime().nullable().default(null),
 });
 export type ProfileInput = z.infer<typeof profileSchema>;

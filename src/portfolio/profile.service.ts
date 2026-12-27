@@ -10,6 +10,14 @@ import type { ProfileInput } from './portfolio.dto.js';
 export class ProfileService {
   constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService) {}
 
+  /** Untuk pengunjung: umurnya ada, tanggal lahirnya tidak. */
+  async getPublic() {
+    const row = await this.get();
+    if (!row) return null;
+    const { birth_date: _, ...visible } = row;
+    return visible;
+  }
+
   /** null berarti pemilik belum mengisi profil. Itu keadaan wajar, bukan 404. */
   async get(tx: Executor = this.db) {
     const [row] = await tx.select({
@@ -20,6 +28,9 @@ export class ProfileService {
       skills: profile.skills,
       links: profile.links,
       photo: { id: media.id, width: media.width, height: media.height, alt: media.alt },
+      birth_date: profile.birthDate,
+      // Hari ini dihitung menurut WIB, supaya umurnya bertambah tepat di tengah malam.
+      age: sql<number | null>`extract(year from age((now() at time zone 'Asia/Jakarta')::date, ${profile.birthDate}))::int`,
       updated_at: profile.updatedAt,
     }).from(profile).leftJoin(media, and(eq(media.id, profile.photoId), isNull(media.deletedAt)));
     return row ?? null;
@@ -35,7 +46,7 @@ export class ProfileService {
       await assertImage(input.photo_id, 'photo_id', tx);
       const values = {
         name: input.name, headline: input.headline, intro: input.intro, aboutMd: input.about_md,
-        skills: input.skills, links: input.links, photoId: input.photo_id, updatedBy: ctx.actorId,
+        skills: input.skills, links: input.links, photoId: input.photo_id, birthDate: input.birth_date, updatedBy: ctx.actorId,
       };
       if (before) await tx.update(profile).set(values);
       else await tx.insert(profile).values(values);

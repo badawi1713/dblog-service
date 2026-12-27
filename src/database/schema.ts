@@ -139,6 +139,8 @@ export const profile = pgTable('profile', {
   skills: text().array().notNull().default(sql`'{}'::text[]`),
   links: jsonb().$type<ProfileLink[]>().notNull().default([]),
   photoId: uuid('photo_id').references(() => media.id, { onDelete: 'set null' }),
+  /** Hanya untuk menghitung umur. Tidak pernah dikirim ke pengunjung. */
+  birthDate: date('birth_date', { mode: 'string' }),
   updatedBy: uuid('updated_by').references(() => users.id),
   ...timestamps,
   // Indeks unik atas nilai tetap: baris kedua selalu bentrok, jadi tabel ini paling banyak berisi satu baris.

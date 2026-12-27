@@ -71,6 +71,13 @@
       "when": 1798357959018,
       "tag": "0009_daily_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798364740683,
+      "tag": "0010_birth_date",
+      "breakpoints": true
     }
   ]
 }

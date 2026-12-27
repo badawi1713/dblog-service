@@ -55,6 +55,23 @@ describe('portfolio', () => {
       await admin('put', '/profile').send({ name: 'C', updated_at: '2020-01-01T00:00:00.000Z' }).expect(409);
     });
 
+    it('mengirim umur ke pengunjung tanpa tanggal lahirnya', async () => {
+      const born = (days: number) => {
+        const [year, ...rest] = new Date(Date.now() + days * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).split('-');
+        return [Number(year) - 30, ...rest].join('-').replace('-02-29', '-03-01');
+      };
+      const first = (await admin('put', '/profile').send({ name: 'A', birth_date: born(-2) }).expect(200)).body.data;
+      expect(first).toMatchObject({ birth_date: born(-2), age: 30 });
+      const visitor = await api('get', '/profile').expect(200);
+      expect(visitor.body.data.age).toBe(30);
+      expect(visitor.text).not.toContain('birth');
+      expect(visitor.text).not.toContain(born(-2));
+      const second = (await admin('put', '/profile').send({ name: 'A', birth_date: born(2), updated_at: first.updated_at }).expect(200)).body.data;
+      expect(second.age).toBe(29);
+      await admin('put', '/profile').send({ name: 'A', birth_date: '2999-01-01', updated_at: second.updated_at }).expect(422);
+      expect((await admin('put', '/profile').send({ name: 'A', updated_at: second.updated_at }).expect(200)).body.data).toMatchObject({ birth_date: null, age: null });
+    });
+
     it.each(['javascript:alert(1)', 'data:text/html,x', 'contoh.com', 'mailto:', 'https://'])('menolak tautan %s', async (url) => {
       const res = await admin('put', '/profile').send({ name: 'A', links: [{ label: 'x', url }] }).expect(422);
       expect(res.body.error.details['links.0.url']).toBeDefined();

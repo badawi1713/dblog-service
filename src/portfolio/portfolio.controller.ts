@@ -15,7 +15,7 @@ export class PortfolioController {
 
   @Get('profile')
   async getProfile() {
-    return { data: await this.profile.get() };
+    return { data: await this.profile.getPublic() };
   }
 
   @Get('projects')
