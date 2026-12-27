@@ -1,16 +1,17 @@
 const MAX_LENGTH = 80;
 
-/** Judul tanpa huruf Latin, misalnya hanya emoji, memakai slug cadangan "catatan". */
-export function slugify(title: string): string {
-  const slug = title
+/** Kosong kalau teksnya tidak punya huruf Latin atau angka, misalnya hanya emoji. */
+export function toSlug(text: string): string {
+  return text
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, MAX_LENGTH)
     .replace(/^-+|-+$/g, '');
-  return slug || 'catatan';
 }
+
+export const slugify = (title: string): string => toSlug(title) || 'catatan';
 
 /** Slug bebas berikutnya: "leg-day", lalu "leg-day-2", "leg-day-3", dan seterusnya. */
 export function nextFreeSlug(base: string, taken: ReadonlySet<string>): string {

@@ -33,9 +33,9 @@ export const users = pgTable('users', {
   deletedAt: at('deleted_at'),
 }, (t) => [uniqueIndex('users_email_unique').on(sql`lower(${t.email})`).where(sql`${t.deletedAt} is null`)]);
 
-// Dihitung per email yang dicoba, terdaftar atau tidak, supaya penguncian tidak membocorkan akun yang ada.
+// Kunci berupa hash, jadi email dan IP yang dicoba tidak tersimpan. Lihat AuthService untuk isi kuncinya.
 export const loginAttempts = pgTable('login_attempts', {
-  emailHash: text('email_hash').primaryKey(),
+  key: text().primaryKey(),
   failed: integer().notNull(),
   lockedUntil: at('locked_until'),
   updatedAt: at('updated_at').notNull().defaultNow(),

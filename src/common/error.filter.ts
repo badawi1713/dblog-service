@@ -1,4 +1,5 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger } from '@nestjs/common';
+import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 
 const ERRORS: Record<number, [code: string, message: string]> = {
@@ -22,6 +23,21 @@ export class DetailedException extends HttpException {
   }
 }
 
+/**
+ * Pesan galat database memuat nilai query, termasuk isi catatan privat dan hash kata sandi.
+ * Yang ditulis ke log hanya teks SQL berparameter dan kode PostgreSQL.
+ */
+export function describeError(error: unknown): string {
+  if (error instanceof DrizzleQueryError) return `Query gagal (${codeOf(error.cause)}): ${error.query}`;
+  if (error instanceof Error && 'severity' in error) return `Galat PostgreSQL (${codeOf(error)})`;
+  return error instanceof Error ? (error.stack ?? error.message) : 'Galat tanpa keterangan';
+}
+
+function codeOf(error: unknown): string {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : 'tanpa kode';
+}
+
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger('HTTP');
@@ -32,7 +48,7 @@ export class ErrorFilter implements ExceptionFilter {
     const status = this.statusOf(error);
     const [code, message] = ERRORS[status] ?? ERRORS[500]!;
     if (status >= 500) {
-      this.logger.error(error instanceof Error ? error.stack : String(error), `request_id=${req.requestId}`);
+      this.logger.error(describeError(error), `request_id=${req.requestId}`);
     }
     if (res.headersSent) return res.end();
     return res.status(status).json({

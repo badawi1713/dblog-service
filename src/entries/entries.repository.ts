@@ -3,7 +3,8 @@ import { and, count, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
 import { DB, type Database } from '../database/database.module.js';
 import { type Category, entries, entryTags, media, type Status, tags } from '../database/schema.js';
-import { slugify } from './slug.js';
+import { DetailedException } from '../common/error.filter.js';
+import { toSlug } from './slug.js';
 
 export interface ListFilter {
   page: number;
@@ -45,6 +46,13 @@ const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
 const notDeleted = isNull(entries.deletedAt);
 /** Satu-satunya definisi "boleh dilihat publik". Semua jalur publik memakai syarat ini. */
 export const isPublic = and(eq(entries.status, 'publik'), notDeleted)!;
+
+/** "C" dan "C++" menghasilkan slug yang sama. Digabung diam-diam, nama tag catatan privat bisa tampil di publik. */
+function assertSameTag(existing: string, name: string) {
+  if (existing.toLowerCase() !== name.toLowerCase()) {
+    throw new DetailedException(422, { tags: [`Tag "${name}" terlalu mirip dengan "${existing}". Pakai nama lain.`] });
+  }
+}
 
 @Injectable()
 export class EntriesRepository {
@@ -115,12 +123,18 @@ export class EntriesRepository {
 
   async setTags(entryId: string, names: string[], tx: Executor) {
     await tx.delete(entryTags).where(eq(entryTags.entryId, entryId));
-    const bySlug = new Map(names.map((name) => [slugify(name), name]));
+    const bySlug = new Map<string, string>();
+    for (const name of names) {
+      const slug = toSlug(name);
+      assertSameTag(bySlug.get(slug) ?? name, name);
+      bySlug.set(slug, name);
+    }
     if (bySlug.size === 0) return;
     // DO UPDATE yang tidak mengubah apa pun diperlukan, karena DO NOTHING tidak mengembalikan id tag lama.
     const rows = await tx.insert(tags).values([...bySlug].map(([slug, name]) => ({ slug, name })))
       .onConflictDoUpdate({ target: tags.slug, set: { slug: sql`excluded.slug` } })
-      .returning({ id: tags.id });
+      .returning({ id: tags.id, slug: tags.slug, name: tags.name });
+    for (const tag of rows) assertSameTag(tag.name, bySlug.get(tag.slug)!);
     await tx.insert(entryTags).values(rows.map((tag) => ({ entryId, tagId: tag.id })));
   }
 }

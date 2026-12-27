@@ -42,7 +42,7 @@ CREATE TABLE "entry_tag" (
 );
 --> statement-breakpoint
 CREATE TABLE "login_attempts" (
-	"email_hash" text PRIMARY KEY NOT NULL,
+	"key" text PRIMARY KEY NOT NULL,
 	"failed" integer NOT NULL,
 	"locked_until" timestamp with time zone,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL

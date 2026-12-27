@@ -1,20 +1,25 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { hash, verify as verifyHash } from 'argon2';
-import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { verify as verifyTotp } from 'otplib';
 import { type AuditContext, AuditService } from '../audit/audit.service.js';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../database/database.module.js';
 import { loginAttempts, sessions, users } from '../database/schema.js';
+import { networkOf } from './network.js';
 import { decryptSecret } from './totp.crypto.js';
 
 export const MAX_ATTEMPTS = 5;
 export const LOCKOUT_SECONDS = 60;
 export const SESSION_HOURS = 12;
 const IDLE_MINUTES = 30;
+const MAX_TOTP_ATTEMPTS = 10;
+const TOTP_LOCKOUT_SECONDS = 900;
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+
+const totpKey = (userId: string) => sha256(`totp:${userId}`);
 
 export interface Credentials {
   email: string;
@@ -34,8 +39,9 @@ export class AuthService {
   ) {}
 
   async login({ email, password, code }: Credentials, ctx: AuditContext) {
-    const emailHash = sha256(email.toLowerCase());
-    if ((await this.countAttempt(emailHash)) > MAX_ATTEMPTS) {
+    // Per email dan jaringan, supaya orang lain tidak bisa mengunci pemilik akun dengan sengaja salah login.
+    const loginKey = sha256(`login:${email.toLowerCase()}:${networkOf(ctx.ip)}`);
+    if (await this.isLocked(loginKey, MAX_ATTEMPTS, LOCKOUT_SECONDS)) {
       throw new HttpException('locked', 429);
     }
 
@@ -43,14 +49,17 @@ export class AuthService {
       where: and(eq(sql`lower(${users.email})`, email.toLowerCase()), isNull(users.deletedAt)),
     });
     const passwordOk = await verifyHash(user?.passwordHash ?? (await this.dummyHash), password);
-    if (!user || !passwordOk || !(await this.consumeTotp(user, code))) {
+    if (!user || !passwordOk || !(await this.checkTotp(user, code))) {
       await this.audit.record(ctx, 'login_failed', { type: 'user', id: user?.id ?? null });
       throw new UnauthorizedException();
     }
 
     const token = randomBytes(32).toString('base64url');
     await this.db.transaction(async (tx) => {
-      await tx.delete(loginAttempts).where(eq(loginAttempts.emailHash, emailHash));
+      await tx.delete(loginAttempts).where(or(
+        inArray(loginAttempts.key, [loginKey, totpKey(user.id)]),
+        lt(loginAttempts.updatedAt, sql`now() - interval '1 day'`),
+      ));
       await tx.delete(sessions).where(lt(sessions.expiresAt, sql`now()`));
       await tx.insert(sessions).values({
         userId: user.id,
@@ -85,24 +94,33 @@ export class AuthService {
   }
 
   /**
-   * Menghitung percobaan sebelum kata sandi diperiksa. INSERT ... ON CONFLICT bersifat atomik,
+   * Menghitung percobaan sebelum isiannya diperiksa. INSERT ... ON CONFLICT bersifat atomik,
    * jadi banyak permintaan serentak tetap dihitung satu per satu.
    */
-  private async countAttempt(emailHash: string): Promise<number> {
+  private async isLocked(key: string, max: number, lockSeconds: number): Promise<boolean> {
     const { rows } = await this.db.execute<{ failed: number }>(sql`
-      insert into login_attempts as a (email_hash, failed) values (${emailHash}, 1)
-      on conflict (email_hash) do update set
+      insert into login_attempts as a (key, failed) values (${key}, 1)
+      on conflict (key) do update set
         failed = case
           when a.locked_until <= now() or a.updated_at < now() - interval '15 minutes' then 1
           else a.failed + 1
         end,
         locked_until = case
           when a.locked_until <= now() or a.updated_at < now() - interval '15 minutes' then null
-          when a.failed + 1 >= ${MAX_ATTEMPTS} then coalesce(a.locked_until, now() + make_interval(secs => ${LOCKOUT_SECONDS}))
+          when a.failed + 1 >= ${max}::int then coalesce(a.locked_until, now() + make_interval(secs => ${lockSeconds}))
         end,
         updated_at = now()
       returning failed`);
-    return rows[0]!.failed;
+    return rows[0]!.failed > max;
+  }
+
+  /**
+   * Batas ini berlaku untuk semua jaringan, tetapi baru dihitung setelah kata sandinya benar.
+   * Penebak kode dari banyak IP tertahan, sedangkan orang tanpa kata sandi tidak bisa memicunya.
+   */
+  private async checkTotp(user: typeof users.$inferSelect, code: string) {
+    if (await this.isLocked(totpKey(user.id), MAX_TOTP_ATTEMPTS, TOTP_LOCKOUT_SECONDS)) return false;
+    return this.consumeTotp(user, code);
   }
 
   private async consumeTotp(user: typeof users.$inferSelect, code: string): Promise<boolean> {

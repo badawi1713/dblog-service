@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
+import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { type PublicListQuery, publicListSchema } from './entries.dto.js';
 import { EntriesRepository } from './entries.repository.js';
@@ -17,7 +18,7 @@ export class EntriesController {
   }
 
   @Get('entries/:slug')
-  async get(@Param('slug') slug: string) {
+  async get(@Param('slug', new ZodPipe(z.string())) slug: string) {
     return { data: await this.entries.getPublic(slug) };
   }
 

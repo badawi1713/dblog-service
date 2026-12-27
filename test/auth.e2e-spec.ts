@@ -19,8 +19,8 @@ describe('auth', () => {
   });
   afterEach(() => app.close());
 
-  const login = (body: object, origin = ORIGIN) => request(app.getHttpServer())
-    .post('/api/v1/auth/login').set('Origin', origin).set('X-Forwarded-For', `10.0.0.${ip}`).send(body);
+  const login = (body: object, origin = ORIGIN, from = `10.0.0.${ip}`) => request(app.getHttpServer())
+    .post('/api/v1/auth/login').set('Origin', origin).set('X-Forwarded-For', from).send(body);
   const me = (cookie: string) => request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', cookie);
   const code = () => generate({ secret });
   const cookieOf = (res: request.Response) => res.get('Set-Cookie')![0]!.split(';')[0]!;
@@ -43,6 +43,16 @@ describe('auth', () => {
     const res = await login({ ...ADMIN, email, code: await code() }).expect(429);
     expect(res.get('Retry-After')).toBe('60');
     expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('tidak ikut mengunci pemilik akun saat orang lain gagal login dari jaringan berbeda', async () => {
+    for (let i = 0; i < 6; i += 1) await login({ ...ADMIN, password: 'salah', code: '000000' }, ORIGIN, '198.51.100.9');
+    await login({ ...ADMIN, code: await code() }).expect(200);
+  });
+
+  it('menahan tebakan kode dari banyak jaringan setelah kata sandinya diketahui', async () => {
+    for (let i = 0; i < 10; i += 1) await login({ ...ADMIN, code: '000000' }, ORIGIN, `198.51.100.${i}`).expect(401);
+    await login({ ...ADMIN, code: await code() }).expect(401);
   });
 
   it('membuka kunci setelah waktunya lewat', async () => {

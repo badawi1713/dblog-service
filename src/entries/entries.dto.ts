@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CATEGORIES, STATUSES } from '../database/schema.js';
+import { toSlug } from './slug.js';
 
 const page = {
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -28,7 +29,7 @@ const fields = {
   category: z.enum(CATEGORIES, 'Pilih salah satu kategori.'),
   status: z.enum(STATUSES, 'Pilih salah satu status.'),
   entry_date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.'),
-  tags: z.array(z.string().trim().min(1).max(40)).max(10, 'Paling banyak 10 tag.'),
+  tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag perlu huruf Latin atau angka.')).max(10, 'Paling banyak 10 tag.'),
   cover_id: z.uuid().nullable(),
 };
 const slug = z.string().max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug hanya huruf kecil, angka, dan tanda hubung.');

@@ -1,5 +1,5 @@
 {
-  "id": "d595e97b-ebc2-469c-877c-0391e026d325",
+  "id": "516c6108-0154-4aa0-b944-de15c038bd23",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -497,8 +497,8 @@
       "name": "login_attempts",
       "schema": "",
       "columns": {
-        "email_hash": {
-          "name": "email_hash",
+        "key": {
+          "name": "key",
           "type": "text",
           "primaryKey": true,
           "notNull": true

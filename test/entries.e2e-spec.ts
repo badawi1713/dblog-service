@@ -87,6 +87,18 @@ describe('entries', () => {
     await admin('get', '/bukan-uuid').expect(422);
   });
 
+  it('menolak karakter NUL dan tag yang tidak bisa dibedakan', async () => {
+    const send = (body: object) => admin('post', '').send({ title: 'x', category: 'gym', entry_date: '2026-12-27', ...body });
+    await send({ body_md: 'a\0b' }).expect(422);
+    await api('get', '/entries?search=%00').expect(422);
+    await api('get', '/entries/%00').expect(422);
+    await send({ tags: ['ポケモン'] }).expect(422);
+    await send({ tags: ['C', 'C++'] }).expect(422);
+    await create({ tags: ['C++'] });
+    expect((await send({ tags: ['C'] }).expect(422)).body.error.details.tags).toBeDefined();
+    await create({ tags: ['c++'] });
+  });
+
   it('menghapus dari semua jalur dan membebaskan slug', async () => {
     const entry = await create({ status: 'publik' });
     await admin('delete', `/${entry.id}`).expect(204);
