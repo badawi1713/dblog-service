@@ -25,6 +25,7 @@
     "admin:create": "nest build && node --env-file=.env dist/cli/create-admin.js",
     "db:migrate": "nest build && node --env-file=.env dist/cli/migrate.js",
     "portfolio:import": "nest build && node --env-file=.env dist/cli/import-portfolio.js",
+    "coding:import": "nest build && node --env-file=.env dist/cli/import-coding.js",
     "hevy:import": "nest build && node --env-file=.env dist/cli/import-hevy.js"
   },
   "dependencies": {

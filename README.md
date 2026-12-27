@@ -41,6 +41,10 @@ Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
 
 Ekspor data dari aplikasi Hevy, lalu jalankan `pnpm hevy:import <workouts.csv>`. Setiap latihan menjadi catatan gym berstatus privat. Perintah ini boleh diulang dengan ekspor yang lebih baru: latihan yang sudah ada dilewati, jadi catatan yang sudah diedit tidak berubah. Pengecualiannya jam dan kalori yang masih kosong. Kalori diperkirakan dari durasi dan `BODY_WEIGHT_KG` di `.env` (3,5 MET x kg x jam). Foto tidak ada di dalam CSV, tambahkan lewat admin.
 
+## Mencatat hari ngoding
+
+`pnpm coding:import --since 2026-12-01 --author namaku --publish ~/projects` membuat satu catatan Kode per hari dari waktu commit di repo lokal, ditambah lama layar menyala kalau dijalankan di Mac. Tanpa `--publish`, catatannya privat. Nama proyek dan pesan commit tidak dibaca. Boleh diulang: angka hari itu diperbarui, kecuali catatannya sudah diedit di admin.
+
 ## Alamat API
 
 Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, message, details, request_id } }`.
