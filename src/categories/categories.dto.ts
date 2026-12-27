@@ -3,7 +3,7 @@ import { toSlug } from '../entries/slug.js';
 
 /** Website hanya punya gambar untuk ikon dan warna ini. Kalau menambah, tambah juga di frontend/src/lib/category-look.ts. */
 export const ICONS = [
-  'barbell', 'run', 'bike', 'mountain', 'paw', 'fish', 'leaf', 'flower', 'tree', 'brush', 'camera', 'film',
+  'barbell', 'run', 'bike', 'mountain', 'paw', 'pokeball', 'fish', 'leaf', 'flower', 'tree', 'brush', 'camera', 'film',
   'music', 'book', 'graduation', 'code', 'briefcase', 'game', 'puzzle', 'food', 'coffee', 'plane', 'house', 'heart',
 ] as const;
 export const COLORS = ['coral', 'yellow', 'lilac', 'teal', 'green', 'sky', 'pink', 'sand'] as const;
