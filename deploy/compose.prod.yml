@@ -15,8 +15,6 @@ services:
     ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443', '${HTTPS_PORT:-443}:443/udp']
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?isi SITE_DOMAIN}
-      STATS_DOMAIN: ${STATS_DOMAIN:?isi STATS_DOMAIN}
-      STATS_ORIGIN: ${STATS_URL:-https://${STATS_DOMAIN}}
     volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy-data:/data', 'caddy-config:/config']
     networks: [edge]
     mem_limit: 256m
@@ -31,7 +29,6 @@ services:
       API_INTERNAL_URL: http://api:4000
       SITE_URL: ${SITE_URL:-https://${SITE_DOMAIN}}
       # Kosong sampai website didaftarkan di Umami. Selama kosong, analytics tidak dimuat.
-      UMAMI_SCRIPT_URL: ${STATS_URL:-https://${STATS_DOMAIN}}/script.js
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     networks: [edge]
     mem_limit: 512m
@@ -78,7 +75,10 @@ services:
 
   umami:
     <<: *defaults
+    # Saat versinya dinaikkan, salin ulang script.js ke frontend/public/pelacak.js.
     image: ghcr.io/umami-software/umami:3.5.1
+    # Hanya bisa dibuka dari server sendiri atau lewat SSH tunnel.
+    ports: ['127.0.0.1:${UMAMI_PORT:-3001}:3000']
     environment:
       DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD}@db:5432/umami
       APP_SECRET: ${UMAMI_APP_SECRET:?isi UMAMI_APP_SECRET}
@@ -89,7 +89,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
-# Hanya caddy yang membuka port. Jaringan data tidak punya jalan ke internet.
+# Hanya caddy yang membuka port ke internet. Jaringan data tidak punya jalan ke internet.
 networks:
   edge:
   data: { internal: true }

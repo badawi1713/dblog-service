@@ -69,6 +69,6 @@ docker compose -f compose.prod.yml up -d --build
 docker compose -f compose.prod.yml exec api node dist/cli/create-admin.js
 ```
 
-Setelah itu buka `https://STATS_DOMAIN`, masuk dengan `admin` / `umami`, dan **langsung ganti kata sandinya**. Daftarkan website, salin ID-nya ke `UMAMI_WEBSITE_ID`, lalu ulangi perintah `up`.
+Dashboard Umami tidak terbuka ke internet. Dari komputermu jalankan `ssh -L 3001:127.0.0.1:3001 user@server`, buka `http://localhost:3001`, masuk dengan `admin` / `umami`, lalu **langsung ganti kata sandinya**. Daftarkan website, salin ID-nya ke `UMAMI_WEBSITE_ID`, lalu ulangi perintah `up`.
 
 Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Salin hasilnya ke luar server dalam keadaan terenkripsi.
