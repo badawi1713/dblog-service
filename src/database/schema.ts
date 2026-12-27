@@ -29,11 +29,17 @@ export const users = pgTable('users', {
   totpSecret: text('totp_secret').notNull(),
   // Langkah waktu TOTP terakhir yang dipakai, supaya satu kode tidak bisa dipakai dua kali.
   totpLastStep: integer('totp_last_step').notNull().default(0),
-  failedAttempts: integer('failed_attempts').notNull().default(0),
-  lockedUntil: at('locked_until'),
   ...timestamps,
   deletedAt: at('deleted_at'),
 }, (t) => [uniqueIndex('users_email_unique').on(sql`lower(${t.email})`).where(sql`${t.deletedAt} is null`)]);
+
+// Dihitung per email yang dicoba, terdaftar atau tidak, supaya penguncian tidak membocorkan akun yang ada.
+export const loginAttempts = pgTable('login_attempts', {
+  emailHash: text('email_hash').primaryKey(),
+  failed: integer().notNull(),
+  lockedUntil: at('locked_until'),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
 
 const actors = {
   createdBy: uuid('created_by').references(() => users.id),

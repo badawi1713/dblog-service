@@ -41,6 +41,13 @@ CREATE TABLE "entry_tag" (
 	CONSTRAINT "entry_tag_entry_id_tag_id_pk" PRIMARY KEY("entry_id","tag_id")
 );
 --> statement-breakpoint
+CREATE TABLE "login_attempts" (
+	"email_hash" text PRIMARY KEY NOT NULL,
+	"failed" integer NOT NULL,
+	"locked_until" timestamp with time zone,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "media" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
 	"path" text NOT NULL,
@@ -79,8 +86,6 @@ CREATE TABLE "users" (
 	"password_hash" text NOT NULL,
 	"totp_secret" text NOT NULL,
 	"totp_last_step" integer DEFAULT 0 NOT NULL,
-	"failed_attempts" integer DEFAULT 0 NOT NULL,
-	"locked_until" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone

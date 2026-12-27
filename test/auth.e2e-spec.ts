@@ -1,0 +1,87 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { sql } from 'drizzle-orm';
+import { generate } from 'otplib';
+import request from 'supertest';
+import { DB, type Database } from '../src/database/database.module.js';
+import { ADMIN, ORIGIN, resetDatabase, seedAdmin } from './admin.js';
+import { createApp } from './create-app.js';
+
+describe('auth', () => {
+  let app: NestExpressApplication;
+  let secret: string;
+  let ip = 0;
+
+  beforeEach(async () => {
+    app = await createApp();
+    await resetDatabase(app);
+    secret = await seedAdmin(app);
+    ip += 1;
+  });
+  afterEach(() => app.close());
+
+  const login = (body: object, origin = ORIGIN) => request(app.getHttpServer())
+    .post('/api/v1/auth/login').set('Origin', origin).set('X-Forwarded-For', `10.0.0.${ip}`).send(body);
+  const me = (cookie: string) => request(app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', cookie);
+  const code = () => generate({ secret });
+  const cookieOf = (res: request.Response) => res.get('Set-Cookie')![0]!.split(';')[0]!;
+
+  it('memberi cookie HttpOnly saat email, kata sandi, dan kode benar', async () => {
+    const res = await login({ ...ADMIN, code: await code() }).expect(200);
+    expect(res.body.data.email).toBe(ADMIN.email);
+    expect(res.get('Set-Cookie')![0]).toMatch(/^jp_session=.+HttpOnly; SameSite=Lax/);
+    await me(cookieOf(res)).expect(200);
+  });
+
+  it('memberi jawaban yang sama untuk kata sandi salah dan email tidak terdaftar', async () => {
+    const wrong = await login({ ...ADMIN, password: 'salah', code: await code() }).expect(401);
+    const unknown = await login({ ...ADMIN, email: 'lain@example.test', code: await code() }).expect(401);
+    expect({ ...wrong.body.error, request_id: 0 }).toEqual({ ...unknown.body.error, request_id: 0 });
+  });
+
+  it.each([ADMIN.email, 'lain@example.test'])('mengunci %s setelah 5 kali gagal, walau isiannya benar', async (email) => {
+    for (let i = 0; i < 5; i += 1) await login({ ...ADMIN, email, password: 'salah', code: '000000' }).expect(401);
+    const res = await login({ ...ADMIN, email, code: await code() }).expect(429);
+    expect(res.get('Retry-After')).toBe('60');
+    expect(res.body.error.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('membuka kunci setelah waktunya lewat', async () => {
+    for (let i = 0; i < 6; i += 1) await login({ ...ADMIN, password: 'salah', code: '000000' });
+    await app.get<Database>(DB).execute(sql`update login_attempts set locked_until = now() - interval '1 second'`);
+    await login({ ...ADMIN, code: await code() }).expect(200);
+  });
+
+  it('menolak kode TOTP yang sudah dipakai', async () => {
+    const used = await code();
+    await login({ ...ADMIN, code: used }).expect(200);
+    await login({ ...ADMIN, code: used }).expect(401);
+  });
+
+  it('menolak Origin asing dan Origin kosong', async () => {
+    await login({ ...ADMIN, code: await code() }, 'https://jahat.example').expect(403);
+    await request(app.getHttpServer()).post('/api/v1/auth/login').send({}).expect(403);
+  });
+
+  it('mematikan sesi saat logout', async () => {
+    const cookie = cookieOf(await login({ ...ADMIN, code: await code() }));
+    await request(app.getHttpServer()).post('/api/v1/auth/logout').set('Origin', ORIGIN).set('Cookie', cookie).expect(204);
+    await me(cookie).expect(401);
+  });
+
+  it('menolak sesi yang diam lebih dari 30 menit', async () => {
+    const cookie = cookieOf(await login({ ...ADMIN, code: await code() }));
+    await app.get<Database>(DB).execute(sql`update sessions set last_seen_at = now() - interval '31 minutes'`);
+    await me(cookie).expect(401);
+  });
+
+  it('menjelaskan isian yang salah dengan 422', async () => {
+    const res = await login({ email: 'bukan-email', password: '', code: '12' }).expect(422);
+    expect(Object.keys(res.body.error.details)).toEqual(['email', 'password', 'code']);
+    expect(res.body.error.request_id).toBe(res.get('X-Request-Id'));
+  });
+
+  it('memberi 400, bukan 500, untuk JSON rusak', async () => {
+    await request(app.getHttpServer()).post('/api/v1/auth/login').set('Origin', ORIGIN)
+      .set('Content-Type', 'application/json').send('{rusak').expect(400);
+  });
+});

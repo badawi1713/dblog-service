@@ -10,7 +10,7 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start:dev": "nest start --watch --env-file .env",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
     "lint": "oxlint --type-aware src/ test/",
@@ -21,7 +21,9 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:generate": "drizzle-kit generate",
     "db:up": "docker compose -f deploy/compose.dev.yml up -d --wait",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "admin:create": "nest build && node --env-file=.env dist/cli/create-admin.js",
+    "db:migrate": "nest build && node --env-file=.env dist/cli/migrate.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
