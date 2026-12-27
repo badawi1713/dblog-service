@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 
-export type WeatherKind = 'cerah' | 'cerah-berawan' | 'berawan' | 'kabut' | 'gerimis' | 'hujan' | 'petir';
+export type WeatherKind = 'cerah' | 'cerah-berawan' | 'berawan' | 'kabut' | 'gerimis' | 'hujan' | 'petir' | 'badai-angin';
 export interface Weather { place: string; kind: WeatherKind; is_day: boolean; temperature: number; humidity: number; sunrise: string; sunset: string; observed_at: string }
 
 /** Pusat kecamatan, bukan alamat siapa pun. */
 const PLACE = { name: 'Sukodono, Sidoarjo', latitude: -7.3981, longitude: 112.6737 };
-const URL = `https://api.open-meteo.com/v1/forecast?latitude=${PLACE.latitude}&longitude=${PLACE.longitude}&current=temperature_2m,relative_humidity_2m,weather_code,is_day&daily=sunrise,sunset&forecast_days=1&timezone=Asia%2FJakarta`;
+const URL = `https://api.open-meteo.com/v1/forecast?latitude=${PLACE.latitude}&longitude=${PLACE.longitude}&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m&daily=sunrise,sunset&forecast_days=1&timezone=Asia%2FJakarta`;
 const MINUTE = 60_000;
 const FRESH = 15 * MINUTE;
 const RETRY = MINUTE;
@@ -22,12 +22,17 @@ const responseSchema = z.object({
     relative_humidity_2m: z.number(),
     weather_code: z.number().int(),
     is_day: z.number(),
+    wind_speed_10m: z.number(),
   }),
   daily: z.object({ sunrise: z.tuple([moment]), sunset: z.tuple([moment]) }),
 });
 
-/** Kode cuaca WMO yang dipakai Open-Meteo. */
-export function weatherKind(code: number): WeatherKind {
+/** Skala Beaufort 8, dalam km/jam. */
+const GALE = 62;
+
+/** Kode cuaca WMO yang dipakai Open-Meteo. Kode itu tidak memuat angin, jadi anginnya dilihat terpisah. */
+export function weatherKind(code: number, wind = 0): WeatherKind {
+  if (wind >= GALE) return 'badai-angin';
   if (code <= 1) return 'cerah';
   if (code === 2) return 'cerah-berawan';
   if (code === 45 || code === 48) return 'kabut';
@@ -58,7 +63,7 @@ export class WeatherService {
       this.saved = {
         at: Date.now(),
         weather: {
-          place: PLACE.name, kind: weatherKind(current.weather_code), is_day: current.is_day === 1,
+          place: PLACE.name, kind: weatherKind(current.weather_code, current.wind_speed_10m), is_day: current.is_day === 1,
           temperature: Math.round(current.temperature_2m), humidity: Math.round(current.relative_humidity_2m), sunrise: clock(daily.sunrise[0]), sunset: clock(daily.sunset[0]), observed_at: clock(current.time),
         },
       };

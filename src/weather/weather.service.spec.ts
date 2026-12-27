@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { weatherKind, WeatherService } from './weather.service.js';
 
-const answer = () => Response.json({ current: { time: '2026-12-27T14:45', temperature_2m: 28.4, relative_humidity_2m: 82, weather_code: 53, is_day: 1 }, daily: { sunrise: ['2026-12-27T05:09'], sunset: ['2026-12-27T17:44'] } });
+const answer = () => Response.json({ current: { time: '2026-12-27T14:45', temperature_2m: 28.4, relative_humidity_2m: 82, weather_code: 53, is_day: 1, wind_speed_10m: 9.4 }, daily: { sunrise: ['2026-12-27T05:09'], sunset: ['2026-12-27T17:44'] } });
 
 describe('cuaca', () => {
   const fetcher = vi.fn<typeof fetch>();
@@ -37,6 +37,7 @@ describe('cuaca', () => {
   });
 
   it('menerjemahkan kode WMO', () => {
-    expect([0, 2, 3, 45, 55, 65, 81, 95].map(weatherKind)).toEqual(['cerah', 'cerah-berawan', 'berawan', 'kabut', 'gerimis', 'hujan', 'hujan', 'petir']);
+    expect([0, 2, 3, 45, 55, 65, 81, 95].map((code) => weatherKind(code))).toEqual(['cerah', 'cerah-berawan', 'berawan', 'kabut', 'gerimis', 'hujan', 'hujan', 'petir']);
+    expect([weatherKind(61, 61.9), weatherKind(61, 62)]).toEqual(['hujan', 'badai-angin']);
   });
 });
