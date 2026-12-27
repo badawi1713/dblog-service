@@ -33,6 +33,10 @@ pnpm start:dev            # http://localhost:4000
 
 Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
 
+## Mengisi portofolio pertama kali
+
+`pnpm portfolio:import <berkas.json>` mengisi profil, proyek, dan pengalaman sekaligus. Perintah ini menolak jalan kalau salah satunya sudah terisi, jadi tulisan dari admin tidak tertimpa. Di server: `docker compose exec -T api node dist/cli/import-portfolio.js /dev/stdin < berkas.json`.
+
 ## Alamat API
 
 Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, message, details, request_id } }`.
