@@ -1,0 +1,18 @@
+# Database untuk pengembangan lokal saja. Hanya terbuka di komputer ini.
+name: jurnal-dev
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: jurnal
+      POSTGRES_PASSWORD: jurnal_dev
+      POSTGRES_DB: jurnal
+    ports: ["127.0.0.1:5439:5432"]
+    volumes: ["pgdata:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jurnal"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:

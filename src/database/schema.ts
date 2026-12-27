@@ -1,0 +1,117 @@
+import { sql, type SQL } from 'drizzle-orm';
+import {
+  customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  text, timestamp, uniqueIndex, uuid,
+} from 'drizzle-orm/pg-core';
+
+export const CATEGORIES = ['gym', 'pokemon', 'gambar', 'kode', 'harian'] as const;
+export const STATUSES = ['draft', 'privat', 'publik'] as const;
+export type Category = (typeof CATEGORIES)[number];
+export type Status = (typeof STATUSES)[number];
+
+export const entryCategory = pgEnum('entry_category', CATEGORIES);
+export const entryStatus = pgEnum('entry_status', STATUSES);
+
+const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+
+// uuidv7() bawaan PostgreSQL 18: urut berdasarkan waktu, jadi indeksnya tetap rapat.
+const id = () => uuid().primaryKey().default(sql`uuidv7()`);
+const at = (name: string) => timestamp(name, { withTimezone: true });
+const timestamps = {
+  createdAt: at('created_at').notNull().defaultNow(),
+  updatedAt: at('updated_at').notNull().defaultNow().$onUpdate(() => new Date()),
+};
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text().notNull(),
+  passwordHash: text('password_hash').notNull(),
+  totpSecret: text('totp_secret').notNull(),
+  // Langkah waktu TOTP terakhir yang dipakai, supaya satu kode tidak bisa dipakai dua kali.
+  totpLastStep: integer('totp_last_step').notNull().default(0),
+  failedAttempts: integer('failed_attempts').notNull().default(0),
+  lockedUntil: at('locked_until'),
+  ...timestamps,
+  deletedAt: at('deleted_at'),
+}, (t) => [uniqueIndex('users_email_unique').on(sql`lower(${t.email})`).where(sql`${t.deletedAt} is null`)]);
+
+const actors = {
+  createdBy: uuid('created_by').references(() => users.id),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  deletedAt: at('deleted_at'),
+  deletedBy: uuid('deleted_by').references(() => users.id),
+};
+
+export const sessions = pgTable('sessions', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  lastSeenAt: at('last_seen_at').notNull().defaultNow(),
+  expiresAt: at('expires_at').notNull(),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, (t) => [uniqueIndex('sessions_token_hash_unique').on(t.tokenHash), index('sessions_user_id_index').on(t.userId)]);
+
+export const media = pgTable('media', {
+  id: id(),
+  path: text().notNull(),
+  mime: text().notNull(),
+  width: integer().notNull(),
+  height: integer().notNull(),
+  alt: text().notNull().default(''),
+  ...timestamps,
+  ...actors,
+});
+
+export const entries = pgTable('entries', {
+  id: id(),
+  // Nomor koleksi yang tampil sebagai "No. 024". Identity aman walau dua catatan dibuat bersamaan.
+  number: integer().notNull().generatedAlwaysAsIdentity(),
+  title: text().notNull(),
+  slug: text().notNull(),
+  excerpt: text().notNull().default(''),
+  bodyMd: text('body_md').notNull().default(''),
+  category: entryCategory().notNull(),
+  status: entryStatus().notNull().default('privat'),
+  entryDate: date('entry_date', { mode: 'string' }).notNull(),
+  publishedAt: at('published_at'),
+  coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
+  // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.
+  search: tsvector().generatedAlwaysAs((): SQL => sql`setweight(to_tsvector('indonesian', ${entries.title}), 'A') || setweight(to_tsvector('indonesian', ${entries.excerpt} || ' ' || ${entries.bodyMd}), 'B')`),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('entries_number_unique').on(t.number),
+  // Unik hanya untuk catatan yang belum dihapus, jadi slug bisa dipakai lagi.
+  uniqueIndex('entries_slug_unique').on(t.slug).where(sql`${t.deletedAt} is null`),
+  // Indeks parsial untuk daftar publik, urutannya sama dengan query beranda.
+  index('entries_public_list_index').on(t.entryDate.desc().nullsFirst(), t.number.desc().nullsFirst())
+    .where(sql`${t.status} = 'publik' and ${t.deletedAt} is null`),
+  index('entries_cover_id_index').on(t.coverId),
+  index('entries_search_index').using('gin', t.search),
+]);
+
+export const tags = pgTable('tags', {
+  id: id(),
+  name: text().notNull(),
+  slug: text().notNull(),
+  ...timestamps,
+}, (t) => [uniqueIndex('tags_slug_unique').on(t.slug)]);
+
+export const entryTags = pgTable('entry_tag', {
+  entryId: uuid('entry_id').notNull().references(() => entries.id, { onDelete: 'cascade' }),
+  tagId: uuid('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.entryId, t.tagId] }), index('entry_tag_tag_id_index').on(t.tagId)]);
+
+export const auditLogs = pgTable('audit_logs', {
+  id: id(),
+  actorId: uuid('actor_id').references(() => users.id),
+  action: text().notNull(),
+  auditableType: text('auditable_type').notNull(),
+  auditableId: uuid('auditable_id'),
+  oldValues: jsonb('old_values'),
+  newValues: jsonb('new_values'),
+  ip: text(),
+  userAgent: text('user_agent'),
+  requestId: text('request_id'),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, (t) => [index('audit_logs_auditable_index').on(t.auditableType, t.auditableId), index('audit_logs_created_at_index').on(t.createdAt)]);
