@@ -182,7 +182,7 @@ describe('papan', () => {
     it('menolak berkas palsu dan terlalu besar, dan tidak meninggalkan berkas saat jatahnya habis', async () => {
       const start = await files();
       await send(Buffer.from('<svg onload="alert(1)"></svg>')).expect(422);
-      await send(Buffer.alloc(6 * 1024 * 1024)).expect(413);
+      await send(Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
       const file = await photo(300, 300);
       const both = await Promise.all([send(file), send(file)]);
       expect(both.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([201, 429]);

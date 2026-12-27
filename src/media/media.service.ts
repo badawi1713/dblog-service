@@ -14,6 +14,8 @@ import { isPublicProject } from '../portfolio/projects.service.js';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
+// PNG interlaced atau 16-bit harus dibuka utuh di memori: berkas 500 KB bisa memakan lebih dari 448 MB dan mematikan API.
+const MAX_UNPACKED_PNG = 64_000_000;
 const MAX_WIDTH = 1600;
 /** Ukuran kecil untuk galeri dan layar HP. Daftarnya tetap, supaya orang luar tidak bisa meminta server membuat ukuran sembarangan. */
 export const VARIANT_WIDTHS = [480, 960] as const;
@@ -28,6 +30,21 @@ function isSupportedImage(file: Buffer): boolean {
   return file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
     || ascii(1, 4) === 'PNG'
     || (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP');
+}
+
+/** Satu gambar pada satu waktu, karena beberapa gambar besar sekaligus bisa menghabiskan memori server. */
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.catch(() => undefined);
+  return result;
+}
+
+/** Dibaca dari kepala berkas saja, sebelum gambarnya dibuka. */
+async function isTooHeavy(file: Buffer): Promise<boolean> {
+  const { format, width, height, channels, depth, isProgressive } = await sharp(file, { limitInputPixels: MAX_PIXELS }).metadata();
+  const wide = depth === 'ushort';
+  return format === 'png' && Boolean(isProgressive || wide) && width * height * channels * (wide ? 2 : 1) > MAX_UNPACKED_PNG;
 }
 
 @Injectable()
@@ -118,7 +135,7 @@ export class MediaService {
     if (await access(target).then(() => true, () => false)) return target;
     const draft = `${target}.${randomUUID()}.tmp`;
     try {
-      await sharp(original).resize({ width }).webp(WEBP).toFile(draft);
+      await oneAtATime(() => sharp(original).resize({ width }).webp(WEBP).toFile(draft));
       await rename(draft, target);
       return target;
     } catch {
@@ -133,11 +150,12 @@ export class MediaService {
     if (!isSupportedImage(file)) throw invalid;
     try {
       // sharp membuang semua metadata, termasuk lokasi GPS. Rotasi dari EXIF diterapkan dulu.
-      return await sharp(file, { limitInputPixels: MAX_PIXELS })
+      if (await isTooHeavy(file)) throw invalid;
+      return await oneAtATime(() => sharp(file, { limitInputPixels: MAX_PIXELS })
         .rotate()
         .resize({ width: maxWidth, withoutEnlargement: true })
         .webp(WEBP)
-        .toBuffer({ resolveWithObject: true });
+        .toBuffer({ resolveWithObject: true }));
     } catch {
       throw invalid;
     }

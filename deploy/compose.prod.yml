@@ -46,7 +46,7 @@ services:
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?isi TOTP_ENCRYPTION_KEY}
     volumes: ['media:/data/media']
     networks: [edge, data]
-    mem_limit: 448m
+    mem_limit: 640m
     healthcheck: { test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:4000/api/v1/health'], interval: 10s, timeout: 5s, retries: 6 }
     depends_on:
       migrate: { condition: service_completed_successfully }

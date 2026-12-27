@@ -15,8 +15,8 @@ import { hashOwner, OWNER_COOKIE, ownerToken } from './owner.js';
 const YEAR_MS = 365 * 86_400_000;
 const idPipe = new ZodPipe(z.uuid());
 
-/** Website mengecilkan fotonya dulu, jadi 5 MB lebih dari cukup. JSON biasa tetap diterima untuk catatan tanpa gambar. */
-const Picture = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 6, fieldSize: 10_000 } }));
+/** Website mengecilkan fotonya dulu, jadi 2 MB lebih dari cukup. JSON biasa tetap diterima untuk catatan tanpa gambar. */
+const Picture = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 6, fieldSize: 10_000 } }));
 type Upload = { buffer: Buffer } | undefined;
 
 function requireOwner(req: Request): string {
