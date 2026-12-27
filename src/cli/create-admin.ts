@@ -7,6 +7,11 @@ import { saveAdmin } from '../auth/admin-account.js';
 import { loadEnv } from '../config/env.js';
 import * as schema from '../database/schema.js';
 
+if (!process.stdin.isTTY) {
+  console.error('Jalankan perintah ini langsung di terminal, tanpa pipe dan tanpa opsi -T.');
+  process.exit(1);
+}
+
 // Kata sandi diketik di terminal, bukan lewat argumen, supaya tidak tersimpan di riwayat shell.
 let muted = false;
 const output = new Writable({

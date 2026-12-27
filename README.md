@@ -1,0 +1,74 @@
+# Jurnal Pribadi: API
+
+NestJS 12, Drizzle, PostgreSQL 18. Semua alamat diawali `/api/v1`.
+
+## Menjalankan di komputer sendiri
+
+```bash
+pnpm install
+cp .env.example .env      # isi TOTP_ENCRYPTION_KEY dengan: openssl rand -hex 32
+pnpm db:up                # PostgreSQL di 127.0.0.1:5439
+pnpm db:migrate
+pnpm admin:create         # menampilkan kunci 2FA satu kali
+pnpm start:dev            # http://localhost:4000
+```
+
+## Pemeriksaan
+
+`pnpm typecheck`, `pnpm lint`, `pnpm test` (fungsi biasa), `pnpm test:e2e` (API dengan PostgreSQL asli, memakai database `jurnal_test`).
+
+## Tempat belajar query
+
+`src/entries/entries.repository.ts` memuat hampir semua query, dengan alasan di komentarnya:
+
+| Konsep | Di mana |
+|---|---|
+| Subquery `json_agg` untuk relasi banyak | `tagList` |
+| `EXISTS` dibanding `JOIN` untuk menyaring | `list` |
+| Rentang tanggal yang bisa memakai indeks | `list` |
+| Pencarian teks penuh dan `ts_rank` | `list` |
+| `GROUP BY` dan `count` | `publicTags`, `publicMonths` |
+| Upsert `ON CONFLICT` | `setTags`, `AuthService.isLocked` |
+| `FOR UPDATE` dan penguncian optimistis | `EntriesService.update` |
+
+Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
+
+## Alamat API
+
+Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, message, details, request_id } }`.
+
+| Metode | Alamat | Akses |
+|---|---|---|
+| GET | `/health` | publik |
+| GET | `/entries?page&per_page&category&tag&month&search` | publik |
+| GET | `/entries/:slug` | publik |
+| GET | `/tags`, `/archive-months` | publik |
+| GET | `/media/:id` | publik kalau dipakai catatan publik |
+| POST | `/auth/login`, `/auth/logout` | login 10 kali per menit per IP |
+| GET | `/auth/me` | admin |
+| GET, POST | `/admin/entries` | admin |
+| GET, PATCH, DELETE | `/admin/entries/:id` | admin, PATCH wajib membawa `updated_at` |
+| POST | `/admin/media` | admin, multipart `file` dan `alt` |
+
+Permintaan selain GET harus membawa `Origin` yang sama dengan `WEB_ORIGIN`.
+
+## Keamanan login
+
+- 5 kali gagal dari satu jaringan mengunci jaringan itu 60 detik. Penguncian tidak berlaku untuk seluruh akun, karena orang lain bisa memakainya untuk mengunci pemilik akun.
+- Kode 2FA dibatasi 10 kali per 15 menit dari semua jaringan, dihitung setelah kata sandi benar.
+- Kata sandi minimal 12 karakter. Lupa kata sandi atau kehilangan aplikasi 2FA: jalankan lagi `admin:create` dengan email yang sama.
+
+## Produksi
+
+Lihat `deploy/`. Folder `backend` dan `frontend` diletakkan bersebelahan di server.
+
+```bash
+cd backend/deploy
+cp .env.example .env && chmod 600 .env    # lalu isi
+docker compose -f compose.prod.yml up -d --build
+docker compose -f compose.prod.yml exec api node dist/cli/create-admin.js
+```
+
+Setelah itu buka `https://STATS_DOMAIN`, masuk dengan `admin` / `umami`, dan **langsung ganti kata sandinya**. Daftarkan website, salin ID-nya ke `UMAMI_WEBSITE_ID`, lalu ulangi perintah `up`.
+
+Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Salin hasilnya ke luar server dalam keadaan terenkripsi.

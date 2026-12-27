@@ -1,0 +1,35 @@
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy api:4000
+	}
+
+	handle {
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' {$STATS_ORIGIN}; connect-src 'self' {$STATS_ORIGIN}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		}
+		header /admin* Cache-Control no-store
+		reverse_proxy web:3000
+	}
+}
+
+{$STATS_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	reverse_proxy umami:3000
+}
