@@ -3,9 +3,10 @@ import { STATUSES } from '../database/schema.js';
 
 const text = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`).default('');
 const required = (max: number, message: string) => z.string().trim().min(1, message).max(max, `Maksimal ${max} karakter.`);
-const webUrl = z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: 'Tulis alamat lengkap, misalnya https://contoh.com.' }).max(500);
-const names = (max: number) => z.array(z.string().trim().min(1).max(40, 'Tiap nama maksimal 40 karakter.')).max(max, `Maksimal ${max}.`).default([]);
+const webUrl = z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: 'Tulis alamat lengkap, misalnya https://contoh.com.' }).max(500, 'Alamatnya maksimal 500 karakter.');
+const names = (max: number) => z.array(z.string().trim().min(1).max(40, 'Tiap nama maksimal 40 karakter.')).max(max, `Maksimal ${max} nama.`).default([]);
 const body = z.string().max(200_000, 'Isinya kepanjangan.').default('');
+const order = 'Tulis angka 0 sampai 999.';
 const month = z.string().regex(/^(19|20)\d{2}-(0[1-9]|1[0-2])$/, 'Pilih bulan dan tahunnya.');
 
 /** Waktu ubah yang dilihat editor. Kalau sudah berbeda, ada perubahan lain dan hasilnya 409. */
@@ -31,13 +32,13 @@ const project = {
   title: required(120, 'Nama proyeknya belum diisi.'),
   summary: text(300),
   role: text(80),
-  year: z.number('Tahunnya belum diisi.').int().min(1990, 'Tahunnya kayaknya salah.').max(2100, 'Tahunnya kayaknya salah.'),
+  year: z.number('Tahunnya belum diisi.').int('Tulis tahun antara 1990 dan 2100.').min(1990, 'Tulis tahun antara 1990 dan 2100.').max(2100, 'Tulis tahun antara 1990 dan 2100.'),
   stack: names(20),
   url: z.union([z.literal(''), webUrl], 'Tulis alamat lengkap, misalnya https://contoh.com.').default(''),
   repo_url: z.union([z.literal(''), webUrl], 'Tulis alamat lengkap, misalnya https://contoh.com.').default(''),
   body_md: body,
   status: z.enum(STATUSES, 'Pilih statusnya dulu.').default('privat'),
-  position: z.number().int().min(0).max(999).default(0),
+  position: z.number(order).int(order).min(0, order).max(999, order).default(0),
   cover_id: z.uuid().nullable().default(null),
 };
 export const createProjectSchema = z.strictObject(project);

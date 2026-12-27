@@ -3,17 +3,17 @@ import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 
 const ERRORS: Record<number, [code: string, message: string]> = {
-  400: ['BAD_REQUEST', 'Datanya nggak bisa dibaca.'],
+  400: ['BAD_REQUEST', 'Datanya nggak bisa dibaca. Muat ulang halamannya, lalu coba lagi.'],
   401: ['UNAUTHENTICATED', 'Login dulu, ya.'],
-  403: ['FORBIDDEN', 'Ini nggak diizinkan.'],
-  404: ['NOT_FOUND', 'Nggak ketemu.'],
-  409: ['CONFLICT', 'Datanya sudah berubah sejak kamu buka.'],
-  413: ['PAYLOAD_TOO_LARGE', 'Ukurannya kebesaran.'],
+  403: ['FORBIDDEN', 'Permintaannya ditolak. Muat ulang halamannya, lalu coba lagi.'],
+  404: ['NOT_FOUND', 'Datanya nggak ketemu. Mungkin sudah dihapus.'],
+  409: ['CONFLICT', 'Datanya sudah berubah sejak kamu buka. Muat ulang halamannya dulu.'],
+  413: ['PAYLOAD_TOO_LARGE', 'Ukurannya kebesaran. Kecilkan dulu, lalu coba lagi.'],
   415: ['UNSUPPORTED_MEDIA_TYPE', 'Jenis datanya belum didukung.'],
-  422: ['VALIDATION_FAILED', 'Ada yang perlu dibenerin dulu.'],
-  429: ['TOO_MANY_REQUESTS', 'Kebanyakan percobaan. Tunggu sebentar, lalu coba lagi.'],
-  500: ['SERVER_ERROR', 'Ada yang error di server. Coba lagi sebentar lagi.'],
-  503: ['SERVICE_UNAVAILABLE', 'Servernya lagi nggak bisa dipakai. Coba lagi sebentar lagi.'],
+  422: ['VALIDATION_FAILED', 'Belum tersimpan. Cek isian yang ditandai merah.'],
+  429: ['TOO_MANY_REQUESTS', 'Kebanyakan percobaan. Tunggu satu menit, lalu coba lagi.'],
+  500: ['SERVER_ERROR', 'Servernya lagi bermasalah. Tunggu sebentar, lalu coba lagi.'],
+  503: ['SERVICE_UNAVAILABLE', 'Servernya lagi nggak bisa dipakai. Tunggu sebentar, lalu coba lagi.'],
 };
 
 /** Rincian per isian. Hanya nilai dari kelas ini yang dikirim apa adanya ke klien. */

@@ -15,7 +15,7 @@ services:
     ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443', '${HTTPS_PORT:-443}:443/udp']
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?isi SITE_DOMAIN}
-    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy-data:/data', 'caddy-config:/config']
+    volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', './gangguan.html:/srv/gangguan.html:ro', 'caddy-data:/data', 'caddy-config:/config']
     networks: [edge]
     mem_limit: 256m
     depends_on:

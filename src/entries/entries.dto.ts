@@ -33,10 +33,10 @@ const fields = {
   entry_date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.'),
   entry_time: z.iso.time({ precision: -1, error: 'Tulis jam sebagai JJ:MM.' }).nullable(),
   calories: z.number('Tulis kalori sebagai angka.').int('Tulis kalori tanpa koma.').min(1, 'Kalorinya minimal 1.').max(10_000, 'Kalorinya maksimal 10.000.').nullable(),
-  tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag harus ada huruf Latin atau angkanya.')).max(10, 'Maksimal 10 tag.'),
+  tags: z.array(z.string().trim().min(1, 'Ada tag yang kosong.').max(40, 'Tiap tag maksimal 40 karakter.').refine((name) => toSlug(name) !== '', 'Tag harus ada huruf Latin atau angkanya.')).max(10, 'Maksimal 10 tag.'),
   cover_id: z.uuid().nullable(),
 };
-const slug = z.string().max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug cuma boleh huruf kecil, angka, dan tanda hubung.');
+const slug = z.string().max(80, 'Slug maksimal 80 karakter.').regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug cuma boleh huruf kecil, angka, dan tanda hubung.');
 
 export const createEntrySchema = z.strictObject({
   ...fields,

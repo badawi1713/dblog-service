@@ -41,4 +41,23 @@
 		header /admin* Cache-Control no-store
 		reverse_proxy web:3000
 	}
+
+	# Website atau API sedang mati, misalnya saat deploy. Status aslinya tetap dikirim, supaya Google tahu ini sementara.
+	handle_errors 502 503 504 {
+		header Retry-After 30
+		header Cache-Control no-store
+		@api path /api/*
+		handle @api {
+			header Content-Type application/json
+			respond `{"error":{"code":"SERVICE_UNAVAILABLE","message":"Servernya lagi nggak bisa dipakai. Tunggu sebentar, lalu coba lagi.","details":{}}}` {err.status_code}
+		}
+		handle {
+			header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+			root * /srv
+			rewrite * /gangguan.html
+			file_server {
+				status {err.status_code}
+			}
+		}
+	}
 }

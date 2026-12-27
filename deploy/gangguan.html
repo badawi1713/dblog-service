@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- Dikirim Caddy saat website mati, jadi semuanya ada di file ini: tidak memuat font, gambar, atau script dari luar. -->
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="30">
+<title>Sebentar, ya | db-log</title>
+<style>
+:root { color-scheme: light dark; --sky: light-dark(#bfe6ea, #1b3350); --ink: light-dark(#4b3a2b, #f7eed6); --primary: light-dark(#1f6b45, #8fdba6); --on-primary: light-dark(#fffbea, #10281c); --hill: light-dark(#8ccf9a, #245a4c); --grass: light-dark(#5fb87b, #1c463d); }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: var(--sky); color: var(--ink); font: 1.25rem/1.6 ui-rounded, 'Nunito', system-ui, sans-serif; }
+main { flex: 1; width: 100%; max-width: 760px; margin: auto; padding: 48px 24px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.log { width: 128px; height: 128px; }
+h1 { margin: 24px 0 0; font-size: clamp(2.125rem, 6vw, 3.25rem); line-height: 1.1; }
+p { margin: 12px 0 0; max-width: 48ch; }
+a { margin-top: 28px; display: inline-flex; min-height: 48px; align-items: center; padding: 0 24px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 700; text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.hills { display: block; width: 100%; height: 160px; }
+</style>
+</head>
+<body>
+<main>
+<svg class="log" viewBox="0 0 32 32" aria-hidden="true"><path d="M1.5 17v8.5C1.5 28.7 8 31.2 16 31.2s14.5-2.5 14.5-5.7V17z" fill="#9A6236"/><path d="M1.5 20.3C1.5 23.5 8 26 16 26s14.5-2.5 14.5-5.7v2.3c0 3.2-6.5 5.7-14.5 5.7S1.5 25.8 1.5 22.6z" fill="#6B4122"/><ellipse cx="16" cy="17" rx="14.5" ry="5.8" fill="#F8E3B4"/><ellipse cx="16" cy="17.2" rx="8.2" ry="3" fill="none" stroke="#CF9A5C" stroke-width="1.7"/><path d="M16 17V8.5" stroke="#2F8F55" stroke-width="2.6" stroke-linecap="round"/><path d="M16 12.5C8.5 13 5 9 4.5 3.2 11.5 2.6 16 5.8 16 12.5z" fill="#3FA566"/><path d="M16 10.3C16 4 20 .8 27.5.8c.3 6.2-4 10.2-11.5 9.5z" fill="#73CC87"/></svg>
+<h1>db-log lagi nggak bisa dibuka</h1>
+<p>Servernya mungkin sedang diperbarui. Halaman ini mencoba lagi sendiri tiap 30 detik.</p>
+<a href="">Coba sekarang</a>
+</main>
+<svg class="hills" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="M0 150Q200 60 420 120T860 110T1260 90T1600 140V260H0Z" style="fill:var(--hill)"/><path d="M0 210Q260 130 560 190T1080 180T1600 200V260H0Z" style="fill:var(--grass)"/></svg>
+</body>
+</html>
