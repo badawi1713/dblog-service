@@ -91,6 +91,15 @@ docker compose -f compose.prod.yml up -d --build
 docker compose -f compose.prod.yml exec api node dist/cli/create-admin.js
 ```
 
+Server dengan RAM 2 GB bisa kehabisan memori saat membangun image. Bangun di komputer lain, lalu kirim hasilnya:
+
+```bash
+docker buildx build --platform linux/amd64 -t jurnal-api --load backend
+docker buildx build --platform linux/amd64 -t jurnal-web --load frontend
+docker save jurnal-api jurnal-web | gzip | ssh user@server 'gunzip | docker load'
+ssh user@server 'cd /srv/jurnal/backend/deploy && docker compose -f compose.prod.yml up -d --no-build'
+```
+
 Dashboard Umami tidak terbuka ke internet. Dari komputermu jalankan `ssh -L 3001:127.0.0.1:3001 user@server`, buka `http://localhost:3001`, masuk dengan `admin` / `umami`, lalu **langsung ganti kata sandinya**. Daftarkan website, salin ID-nya ke `UMAMI_WEBSITE_ID`, lalu ulangi perintah `up`.
 
 Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Salin hasilnya ke luar server dalam keadaan terenkripsi.

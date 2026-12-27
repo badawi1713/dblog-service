@@ -1,5 +1,6 @@
 # Folder backend dan frontend diletakkan bersebelahan di server.
 # Jalankan dari backend/deploy: docker compose -f compose.prod.yml up -d --build
+# Batas memori disetel untuk server 2 GB dengan swap 2 GB. Di server sekecil itu, bangun image di komputer lain (lihat README).
 name: jurnal
 
 x-defaults: &defaults
@@ -17,13 +18,14 @@ services:
       SITE_DOMAIN: ${SITE_DOMAIN:?isi SITE_DOMAIN}
     volumes: ['./Caddyfile:/etc/caddy/Caddyfile:ro', './gangguan.html:/srv/gangguan.html:ro', 'caddy-data:/data', 'caddy-config:/config']
     networks: [edge]
-    mem_limit: 256m
+    mem_limit: 128m
     depends_on:
       api: { condition: service_healthy }
       web: { condition: service_healthy }
 
   web:
     <<: *defaults
+    image: jurnal-web
     build: ../../frontend
     environment:
       API_INTERNAL_URL: http://api:4000
@@ -31,11 +33,12 @@ services:
       # Kosong sampai website didaftarkan di Umami. Selama kosong, analytics tidak dimuat.
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     networks: [edge]
-    mem_limit: 512m
+    mem_limit: 320m
     healthcheck: { test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:3000/robots.txt'], interval: 10s, timeout: 5s, retries: 6 }
 
   api:
     <<: *defaults
+    image: jurnal-api
     build: ..
     environment: &api-env
       DATABASE_URL: postgres://jurnal:${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}@db:5432/jurnal
@@ -43,7 +46,7 @@ services:
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?isi TOTP_ENCRYPTION_KEY}
     volumes: ['media:/data/media']
     networks: [edge, data]
-    mem_limit: 768m
+    mem_limit: 448m
     healthcheck: { test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:4000/api/v1/health'], interval: 10s, timeout: 5s, retries: 6 }
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -51,6 +54,7 @@ services:
   # Berjalan sekali setiap deploy, sebelum API menyala.
   migrate:
     <<: *defaults
+    image: jurnal-api
     build: ..
     restart: 'no'
     command: ['node', 'dist/cli/migrate.js']
@@ -69,7 +73,7 @@ services:
       UMAMI_DB_PASSWORD: ${UMAMI_DB_PASSWORD:?isi UMAMI_DB_PASSWORD}
     volumes: ['db:/var/lib/postgresql', './init-umami.sh:/docker-entrypoint-initdb.d/init-umami.sh:ro']
     networks: [data]
-    mem_limit: 1g
+    mem_limit: 512m
     shm_size: 128m
     healthcheck: { test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U jurnal -d jurnal'], interval: 5s, timeout: 5s, retries: 12 }
 
@@ -85,7 +89,7 @@ services:
       TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_TWO_FACTOR_KEY:?isi UMAMI_TWO_FACTOR_KEY}
       DISABLE_TELEMETRY: '1'
     networks: [edge, data]
-    mem_limit: 768m
+    mem_limit: 512m
     depends_on:
       db: { condition: service_healthy }
 
