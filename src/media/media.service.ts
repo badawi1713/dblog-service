@@ -8,8 +8,9 @@ import { type AuditContext, AuditService } from '../audit/audit.service.js';
 import { DetailedException } from '../common/error.filter.js';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../database/database.module.js';
-import { entries, media } from '../database/schema.js';
+import { entries, media, profile, projects } from '../database/schema.js';
 import { isPublic } from '../entries/entries.repository.js';
+import { isPublicProject } from '../portfolio/projects.service.js';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
@@ -55,14 +56,20 @@ export class MediaService {
     }
   }
 
-  /** Gambar mengikuti privasi catatannya: publik hanya kalau dipakai sebagai sampul atau isi catatan publik. */
+  /** Gambar mengikuti privasi pemakainya: publik hanya kalau dipakai catatan publik, proyek publik, atau profil. */
   async find(id: string) {
+    const path = `/media/${id}`;
     const [row] = await this.db.select({
       path: media.path,
       mime: media.mime,
       isPublic: sql<boolean>`exists (
         select 1 from ${entries}
-        where ${isPublic} and (${entries.coverId} = ${id} or position(${`/media/${id}`} in ${entries.bodyMd}) > 0)
+        where ${isPublic} and (${entries.coverId} = ${id} or position(${path} in ${entries.bodyMd}) > 0)
+      ) or exists (
+        select 1 from ${projects}
+        where ${isPublicProject} and (${projects.coverId} = ${id} or position(${path} in ${projects.bodyMd}) > 0)
+      ) or exists (
+        select 1 from ${profile} where ${profile.photoId} = ${id} or position(${path} in ${profile.aboutMd}) > 0
       )`,
     }).from(media).where(and(eq(media.id, id), isNull(media.deletedAt)));
     if (!row) throw new NotFoundException();

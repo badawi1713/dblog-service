@@ -3,7 +3,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
-import { entries, media } from '../database/schema.js';
+import { entries } from '../database/schema.js';
+import { assertImage } from '../media/assert-image.js';
 import type { AdminListQuery, CreateEntry, PublicListQuery, UpdateEntry } from './entries.dto.js';
 import { EntriesRepository, type ListFilter } from './entries.repository.js';
 import { nextFreeSlug, slugify } from './slug.js';
@@ -36,7 +37,7 @@ export class EntriesService {
 
   create(input: CreateEntry, ctx: AuditContext) {
     return this.db.transaction(async (tx) => {
-      await this.checkCover(input.cover_id, tx);
+      await assertImage(input.cover_id, 'cover_id', tx);
       const [row] = await tx.insert(entries).values({
         title: input.title,
         slug: await this.pickSlug(input.slug, input.title, null, tx),
@@ -63,7 +64,7 @@ export class EntriesService {
       await tx.select({ id: entries.id }).from(entries).where(eq(entries.id, id)).for('update');
       const before = this.found(await this.repo.findById(id, tx));
       if (before.updated_at.getTime() !== new Date(input.updated_at).getTime()) throw new ConflictException();
-      if (input.cover_id !== undefined) await this.checkCover(input.cover_id, tx);
+      if (input.cover_id !== undefined) await assertImage(input.cover_id, 'cover_id', tx);
 
       // Slug yang pernah terbit tidak ikut berubah saat judul diganti, supaya tautan lama tetap hidup.
       const renamed = input.title !== undefined && input.title !== before.title && !before.published_at;
@@ -115,12 +116,6 @@ export class EntriesService {
     // Slug yang diketik sendiri tidak diam-diam diganti.
     if (requested && taken.has(requested)) throw new DetailedException(422, { slug: ['Slug ini sudah dipakai catatan lain.'] });
     return nextFreeSlug(base, taken);
-  }
-
-  private async checkCover(coverId: string | null, tx: Executor) {
-    if (!coverId) return;
-    const rows = await tx.select({ id: media.id }).from(media).where(and(eq(media.id, coverId), isNull(media.deletedAt)));
-    if (rows.length === 0) throw new DetailedException(422, { cover_id: ['Gambar sampul tidak ditemukan.'] });
   }
 
   private found<T>(row: T | null): T {

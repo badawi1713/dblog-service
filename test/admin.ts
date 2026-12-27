@@ -9,7 +9,7 @@ export const ORIGIN = 'http://localhost:5173';
 export const ADMIN = { email: 'admin@example.test', password: 'kata-sandi-panjang' };
 
 export async function resetDatabase(app: NestExpressApplication) {
-  await app.get<Database>(DB).execute(sql`truncate audit_logs, entry_tag, tags, entries, media, sessions, login_attempts, users restart identity cascade`);
+  await app.get<Database>(DB).execute(sql`truncate audit_logs, entry_tag, tags, entries, projects, experiences, profile, media, sessions, login_attempts, users restart identity cascade`);
 }
 
 export async function seedAdmin(app: NestExpressApplication) {

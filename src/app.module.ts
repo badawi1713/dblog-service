@@ -8,14 +8,17 @@ import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
+import { PortfolioModule } from './portfolio/portfolio.module.js';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 120 }] }),
+    // Satu kunjungan beranda memakai 7 permintaan baca, jadi batas umumnya longgar. Login punya batas sendiri.
+    ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 300 }] }),
     DatabaseModule,
     AuthModule,
     EntriesModule,
     MediaModule,
+    PortfolioModule,
   ],
   controllers: [HealthController],
   providers: [

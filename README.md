@@ -40,14 +40,20 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | Metode | Alamat | Akses |
 |---|---|---|
 | GET | `/health` | publik |
-| GET | `/entries?page&per_page&category&tag&month&search` | publik |
+| GET | `/entries?page&per_page&category&tag&month&search&has_cover` | publik |
 | GET | `/entries/:slug` | publik |
+| GET | `/profile`, `/experiences` | publik |
+| GET | `/projects`, `/projects/:slug` | publik |
 | GET | `/tags`, `/archive-months` | publik |
 | GET | `/media/:id` | publik kalau dipakai catatan publik |
 | POST | `/auth/login`, `/auth/logout` | login 10 kali per menit per IP |
 | GET | `/auth/me` | admin |
 | GET, POST | `/admin/entries` | admin |
 | GET, PATCH, DELETE | `/admin/entries/:id` | admin, PATCH wajib membawa `updated_at` |
+| GET, PUT | `/admin/profile` | admin |
+| GET, POST | `/admin/projects` | admin |
+| POST | `/admin/experiences` | admin |
+| GET, PUT, DELETE | `/admin/projects/:id`, `/admin/experiences/:id` | admin, PUT wajib membawa `updated_at` |
 | POST | `/admin/media` | admin, multipart `file` dan `alt` |
 
 Permintaan selain GET harus membawa `Origin` yang sama dengan `WEB_ORIGIN`.

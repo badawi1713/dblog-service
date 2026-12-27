@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -107,6 +107,56 @@ export const entryTags = pgTable('entry_tag', {
   entryId: uuid('entry_id').notNull().references(() => entries.id, { onDelete: 'cascade' }),
   tagId: uuid('tag_id').notNull().references(() => tags.id, { onDelete: 'cascade' }),
 }, (t) => [primaryKey({ columns: [t.entryId, t.tagId] }), index('entry_tag_tag_id_index').on(t.tagId)]);
+
+export interface ProfileLink { label: string; url: string }
+
+export const profile = pgTable('profile', {
+  id: id(),
+  name: text().notNull(),
+  headline: text().notNull().default(''),
+  intro: text().notNull().default(''),
+  aboutMd: text('about_md').notNull().default(''),
+  skills: text().array().notNull().default(sql`'{}'::text[]`),
+  links: jsonb().$type<ProfileLink[]>().notNull().default([]),
+  photoId: uuid('photo_id').references(() => media.id, { onDelete: 'set null' }),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  ...timestamps,
+  // Indeks unik atas nilai tetap: baris kedua selalu bentrok, jadi tabel ini paling banyak berisi satu baris.
+}, () => [uniqueIndex('profile_single_row').on(sql`(true)`)]);
+
+export const projects = pgTable('projects', {
+  id: id(),
+  title: text().notNull(),
+  slug: text().notNull(),
+  summary: text().notNull().default(''),
+  role: text().notNull().default(''),
+  year: integer().notNull(),
+  stack: text().array().notNull().default(sql`'{}'::text[]`),
+  url: text().notNull().default(''),
+  repoUrl: text('repo_url').notNull().default(''),
+  bodyMd: text('body_md').notNull().default(''),
+  status: entryStatus().notNull().default('privat'),
+  position: integer().notNull().default(0),
+  publishedAt: at('published_at'),
+  coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('projects_slug_unique').on(t.slug).where(sql`${t.deletedAt} is null`),
+  index('projects_cover_id_index').on(t.coverId),
+]);
+
+export const experiences = pgTable('experiences', {
+  id: id(),
+  company: text().notNull(),
+  role: text().notNull(),
+  // Selalu tanggal 1. Yang dipakai hanya bulan dan tahunnya.
+  startedOn: date('started_on', { mode: 'string' }).notNull(),
+  endedOn: date('ended_on', { mode: 'string' }),
+  summary: text().notNull().default(''),
+  ...timestamps,
+  ...actors,
+}, (t) => [check('experiences_period_check', sql`${t.endedOn} is null or ${t.endedOn} >= ${t.startedOn}`)]);
 
 export const auditLogs = pgTable('audit_logs', {
   id: id(),

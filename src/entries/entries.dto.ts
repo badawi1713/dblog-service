@@ -16,6 +16,7 @@ export const publicListSchema = z.object({
   ...filters,
   tag: z.string().max(80).optional(),
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tulis bulan sebagai YYYY-MM.').optional(),
+  has_cover: z.enum(['true']).optional(),
 });
 export type PublicListQuery = z.infer<typeof publicListSchema>;
 

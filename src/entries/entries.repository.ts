@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
 import { DB, type Database } from '../database/database.module.js';
 import { type Category, entries, entryTags, media, type Status, tags } from '../database/schema.js';
@@ -14,6 +14,7 @@ export interface ListFilter {
   tag?: string | undefined;
   month?: string | undefined;
   search?: string | undefined;
+  has_cover?: 'true' | undefined;
 }
 
 /*
@@ -68,6 +69,7 @@ export class EntriesRepository {
       filter.tag ? sql`exists (select 1 from entry_tag et join tags t on t.id = et.tag_id where et.entry_id = ${entries.id} and t.slug = ${filter.tag})` : undefined,
       // Rentang tanggal bisa memakai indeks, sedangkan to_char(entry_date) = ... tidak bisa.
       filter.month ? sql`${entries.entryDate} >= ${`${filter.month}-01`}::date and ${entries.entryDate} < ${`${filter.month}-01`}::date + interval '1 month'` : undefined,
+      filter.has_cover ? isNotNull(entries.coverId) : undefined,
       query ? sql`${entries.search} @@ ${query}` : undefined,
     );
     const order: SQL[] = [desc(entries.entryDate), desc(entries.number)];
