@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORIES, STATUSES } from '../database/schema.js';
+import { STATUSES } from '../database/schema.js';
 import { toSlug } from './slug.js';
 
 const page = {
@@ -7,7 +7,7 @@ const page = {
   per_page: z.coerce.number().int().min(1).max(100).default(20),
 };
 const filters = {
-  category: z.enum(CATEGORIES).optional(),
+  category: z.string().max(80).optional(),
   search: z.string().trim().max(100).optional().transform((v) => v || undefined),
 };
 
@@ -16,7 +16,7 @@ export const publicListSchema = z.object({
   ...filters,
   tag: z.string().max(80).optional(),
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Tulis bulan sebagai YYYY-MM.').optional(),
-  has_cover: z.enum(['true']).optional(),
+  gallery: z.enum(['true']).optional(),
 });
 export type PublicListQuery = z.infer<typeof publicListSchema>;
 
@@ -27,7 +27,8 @@ const fields = {
   title: z.string().trim().min(1, 'Judul wajib diisi.').max(200, 'Judul paling panjang 200 karakter.'),
   excerpt: z.string().trim().max(300, 'Cuplikan paling panjang 300 karakter.'),
   body_md: z.string().max(200_000, 'Isi catatan terlalu panjang.'),
-  category: z.enum(CATEGORIES, 'Pilih salah satu kategori.'),
+  // Slug kategori. Keberadaannya diperiksa di EntriesService, karena daftarnya ada di database.
+  category: z.string('Pilih salah satu kategori.').min(1, 'Pilih salah satu kategori.').max(80),
   status: z.enum(STATUSES, 'Pilih salah satu status.'),
   entry_date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.'),
   tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag perlu huruf Latin atau angka.')).max(10, 'Paling banyak 10 tag.'),

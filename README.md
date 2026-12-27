@@ -40,16 +40,18 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | Metode | Alamat | Akses |
 |---|---|---|
 | GET | `/health` | publik |
-| GET | `/entries?page&per_page&category&tag&month&search&has_cover` | publik |
+| GET | `/entries?page&per_page&category&tag&month&search&gallery` | publik |
 | GET | `/entries/:slug` | publik |
 | GET | `/profile`, `/experiences` | publik |
 | GET | `/projects`, `/projects/:slug` | publik |
-| GET | `/tags`, `/archive-months` | publik |
+| GET | `/tags`, `/archive-months`, `/categories` | publik |
 | GET | `/media/:id` | publik kalau dipakai catatan atau proyek publik, atau profil |
 | POST | `/auth/login`, `/auth/logout` | login 10 kali per menit per IP |
 | GET | `/auth/me` | admin |
 | GET, POST | `/admin/entries` | admin |
 | GET, PATCH, DELETE | `/admin/entries/:id` | admin, PATCH wajib membawa `updated_at` |
+| GET, POST | `/admin/categories` | admin |
+| GET, PUT, DELETE | `/admin/categories/:id` | admin, kategori yang masih dipakai tidak bisa dihapus |
 | GET, PUT | `/admin/profile` | admin |
 | GET, POST | `/admin/projects` | admin |
 | POST | `/admin/experiences` | admin |

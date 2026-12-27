@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
+import { CategoriesModule } from './categories/categories.module.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
@@ -12,10 +13,11 @@ import { PortfolioModule } from './portfolio/portfolio.module.js';
 
 @Module({
   imports: [
-    // Satu kunjungan beranda memakai 7 permintaan baca, jadi batas umumnya longgar. Login punya batas sendiri.
+    // Satu kunjungan beranda memakai 8 permintaan baca, jadi batas umumnya longgar. Login punya batas sendiri.
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 300 }] }),
     DatabaseModule,
     AuthModule,
+    CategoriesModule,
     EntriesModule,
     MediaModule,
     PortfolioModule,

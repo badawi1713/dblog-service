@@ -82,8 +82,10 @@ describe('entries', () => {
     await create({ slug: 'dipakai' });
     const taken = await admin('post', '').send({ title: 'x', category: 'gym', entry_date: '2026-12-27', slug: 'dipakai' }).expect(422);
     expect(taken.body.error.details.slug).toBeDefined();
-    const bad = await admin('post', '').send({ title: ' ', category: 'lain', entry_date: '2026-02-30' }).expect(422);
+    const bad = await admin('post', '').send({ title: ' ', category: '', entry_date: '2026-02-30' }).expect(422);
     expect(Object.keys(bad.body.error.details)).toEqual(['title', 'category', 'entry_date']);
+    const unknown = await admin('post', '').send({ title: 'x', category: 'lain', entry_date: '2026-12-27' }).expect(422);
+    expect(unknown.body.error.details.category).toBeDefined();
     await admin('get', '/bukan-uuid').expect(422);
   });
 

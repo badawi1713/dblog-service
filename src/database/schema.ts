@@ -1,15 +1,12 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
-export const CATEGORIES = ['gym', 'pokemon', 'gambar', 'kode', 'harian'] as const;
 export const STATUSES = ['draft', 'privat', 'publik'] as const;
-export type Category = (typeof CATEGORIES)[number];
 export type Status = (typeof STATUSES)[number];
 
-export const entryCategory = pgEnum('entry_category', CATEGORIES);
 export const entryStatus = pgEnum('entry_status', STATUSES);
 
 const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
@@ -68,6 +65,22 @@ export const media = pgTable('media', {
   ...actors,
 });
 
+export const categories = pgTable('categories', {
+  id: id(),
+  // Dipakai di alamat arsip. Tidak ikut berubah saat namanya diganti, supaya tautan lama tetap hidup.
+  slug: text().notNull(),
+  name: text().notNull(),
+  icon: text().notNull(),
+  color: text().notNull(),
+  position: integer().notNull().default(0),
+  showInGallery: boolean('show_in_gallery').notNull().default(false),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('categories_slug_unique').on(t.slug).where(sql`${t.deletedAt} is null`),
+  uniqueIndex('categories_name_unique').on(sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`),
+]);
+
 export const entries = pgTable('entries', {
   id: id(),
   // Nomor koleksi yang tampil sebagai "No. 024". Identity aman walau dua catatan dibuat bersamaan.
@@ -76,7 +89,7 @@ export const entries = pgTable('entries', {
   slug: text().notNull(),
   excerpt: text().notNull().default(''),
   bodyMd: text('body_md').notNull().default(''),
-  category: entryCategory().notNull(),
+  categoryId: uuid('category_id').notNull().references(() => categories.id),
   status: entryStatus().notNull().default('privat'),
   entryDate: date('entry_date', { mode: 'string' }).notNull(),
   publishedAt: at('published_at'),
@@ -93,6 +106,7 @@ export const entries = pgTable('entries', {
   index('entries_public_list_index').on(t.entryDate.desc().nullsFirst(), t.number.desc().nullsFirst())
     .where(sql`${t.status} = 'publik' and ${t.deletedAt} is null`),
   index('entries_cover_id_index').on(t.coverId),
+  index('entries_category_id_index').on(t.categoryId),
   index('entries_search_index').using('gin', t.search),
 ]);
 

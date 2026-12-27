@@ -122,12 +122,13 @@ describe('portfolio', () => {
     expect(await list()).toHaveLength(2);
   });
 
-  it('menyaring catatan yang punya sampul', async () => {
+  it('mengisi galeri dengan catatan bersampul dari kategori galeri', async () => {
     const image = await upload();
     const base = { category: 'gambar', entry_date: '2026-12-27', status: 'publik' };
     await admin('post', '/entries').send({ ...base, title: 'Tanpa' }).expect(201);
     await admin('post', '/entries').send({ ...base, title: 'Dengan', cover_id: image.id }).expect(201);
-    const { body } = await api('get', '/entries?has_cover=true').expect(200);
+    await admin('post', '/entries').send({ ...base, title: 'Kategori lain', category: 'gym', cover_id: image.id }).expect(201);
+    const { body } = await api('get', '/entries?gallery=true').expect(200);
     expect(body.data.map((e: { title: string }) => e.title)).toEqual(['Dengan']);
     expect(body.meta.total).toBe(1);
   });

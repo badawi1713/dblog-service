@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
 import { DB, type Database } from '../database/database.module.js';
-import { type Category, entries, entryTags, media, type Status, tags } from '../database/schema.js';
+import { categories, entries, entryTags, media, type Status, tags } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
 import { toSlug } from './slug.js';
 
@@ -10,11 +10,11 @@ export interface ListFilter {
   page: number;
   per_page: number;
   status?: Status | undefined;
-  category?: Category | undefined;
+  category?: string | undefined;
   tag?: string | undefined;
   month?: string | undefined;
   search?: string | undefined;
-  has_cover?: 'true' | undefined;
+  gallery?: 'true' | undefined;
 }
 
 /*
@@ -33,7 +33,7 @@ const summary = {
   title: entries.title,
   slug: entries.slug,
   excerpt: entries.excerpt,
-  category: entries.category,
+  category: { slug: categories.slug, name: categories.name, icon: categories.icon, color: categories.color },
   status: entries.status,
   entry_date: entries.entryDate,
   published_at: entries.publishedAt,
@@ -44,6 +44,7 @@ const summary = {
 const detail = { ...summary, body_md: entries.bodyMd };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
+const ownCategory = eq(categories.id, entries.categoryId);
 const notDeleted = isNull(entries.deletedAt);
 /** Satu-satunya definisi "boleh dilihat publik". Semua jalur publik memakai syarat ini. */
 export const isPublic = and(eq(entries.status, 'publik'), notDeleted)!;
@@ -64,33 +65,33 @@ export class EntriesRepository {
     const where = and(
       filter.status === 'publik' ? isPublic : notDeleted,
       filter.status ? eq(entries.status, filter.status) : undefined,
-      filter.category ? eq(entries.category, filter.category) : undefined,
+      filter.category ? eq(categories.slug, filter.category) : undefined,
       // EXISTS berhenti di tag pertama yang cocok dan tidak menggandakan baris.
       filter.tag ? sql`exists (select 1 from entry_tag et join tags t on t.id = et.tag_id where et.entry_id = ${entries.id} and t.slug = ${filter.tag})` : undefined,
       // Rentang tanggal bisa memakai indeks, sedangkan to_char(entry_date) = ... tidak bisa.
       filter.month ? sql`${entries.entryDate} >= ${`${filter.month}-01`}::date and ${entries.entryDate} < ${`${filter.month}-01`}::date + interval '1 month'` : undefined,
-      filter.has_cover ? isNotNull(entries.coverId) : undefined,
+      filter.gallery ? and(isNotNull(entries.coverId), eq(categories.showInGallery, true)) : undefined,
       query ? sql`${entries.search} @@ ${query}` : undefined,
     );
     const order: SQL[] = [desc(entries.entryDate), desc(entries.number)];
     if (query) order.unshift(sql`ts_rank(${entries.search}, ${query}) desc`);
 
     const [rows, [total]] = await Promise.all([
-      this.db.select(summary).from(entries).leftJoin(media, liveCover).where(where)
+      this.db.select(summary).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).where(where)
         .orderBy(...order).limit(filter.per_page).offset((filter.page - 1) * filter.per_page),
-      this.db.select({ value: count() }).from(entries).where(where),
+      this.db.select({ value: count() }).from(entries).innerJoin(categories, ownCategory).where(where),
     ]);
     return { rows, total: total!.value };
   }
 
   async findPublicBySlug(slug: string) {
-    const [row] = await this.db.select(detail).from(entries).leftJoin(media, liveCover)
+    const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
       .where(and(isPublic, eq(entries.slug, slug)));
     return row ?? null;
   }
 
   async findById(id: string, tx: Executor = this.db) {
-    const [row] = await tx.select(detail).from(entries).leftJoin(media, liveCover)
+    const [row] = await tx.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
       .where(and(notDeleted, eq(entries.id, id)));
     return row ?? null;
   }

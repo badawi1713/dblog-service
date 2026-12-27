@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
-import { entries } from '../database/schema.js';
+import { categories, entries } from '../database/schema.js';
 import { assertImage } from '../media/assert-image.js';
 import type { AdminListQuery, CreateEntry, PublicListQuery, UpdateEntry } from './entries.dto.js';
 import { EntriesRepository, type ListFilter } from './entries.repository.js';
@@ -43,7 +43,7 @@ export class EntriesService {
         slug: await this.pickSlug(input.slug, input.title, null, tx),
         excerpt: input.excerpt,
         bodyMd: input.body_md,
-        category: input.category,
+        categoryId: await this.categoryId(input.category, tx),
         status: input.status,
         entryDate: input.entry_date,
         publishedAt: input.status === 'publik' ? new Date() : null,
@@ -76,7 +76,7 @@ export class EntriesService {
         slug,
         excerpt: input.excerpt,
         bodyMd: input.body_md,
-        category: input.category,
+        categoryId: input.category === undefined ? undefined : await this.categoryId(input.category, tx),
         status: input.status,
         entryDate: input.entry_date,
         coverId: input.cover_id,
@@ -86,8 +86,9 @@ export class EntriesService {
       if (input.tags) await this.repo.setTags(id, input.tags, tx);
 
       const after = this.found(await this.repo.findById(id, tx));
-      const changed = AUDITED.filter((key) => before[key] !== after[key]);
-      const pick = (row: typeof after) => Object.fromEntries(changed.map((key) => [key, row[key]]));
+      const audited = (row: typeof after) => ({ ...row, category: row.category.slug });
+      const changed = AUDITED.filter((key) => audited(before)[key] !== audited(after)[key]);
+      const pick = (row: typeof after) => Object.fromEntries(changed.map((key) => [key, audited(row)[key]]));
       await this.audit.record(ctx, 'updated', { type: 'entry', id }, { old: pick(before), new: pick(after) }, tx);
       return after;
     });
@@ -100,6 +101,14 @@ export class EntriesService {
       if (rows.length === 0) throw new NotFoundException();
       await this.audit.record(ctx, 'deleted', { type: 'entry', id }, { old: rows[0]! }, tx);
     });
+  }
+
+  /** FOR SHARE menahan kategori ini agar tidak terhapus sebelum catatannya selesai disimpan. */
+  private async categoryId(slug: string, tx: Executor) {
+    const [row] = await tx.select({ id: categories.id }).from(categories)
+      .where(and(eq(categories.slug, slug), isNull(categories.deletedAt))).for('share');
+    if (!row) throw new DetailedException(422, { category: ['Pilih salah satu kategori.'] });
+    return row.id;
   }
 
   private async paginate(filter: ListFilter) {
