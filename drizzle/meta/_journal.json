@@ -106,6 +106,13 @@
       "when": 1798366389099,
       "tag": "0014_official_holidays",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798367455159,
+      "tag": "0015_board_images",
+      "breakpoints": true
     }
   ]
 }

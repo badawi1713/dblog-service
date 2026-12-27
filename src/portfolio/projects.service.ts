@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
-import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
+import { and, asc, desc, eq, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
+import { type AuditContext, AuditService, changesOf, type Executor } from '../audit/audit.service.js';
+import { forPublic, whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
 import { media, projects } from '../database/schema.js';
 import { nextFreeSlug, toSlug } from '../entries/slug.js';
@@ -24,20 +25,36 @@ const summary = {
   status: projects.status,
   position: projects.position,
   published_at: projects.publishedAt,
+  created_at: projects.createdAt,
+  created_by: whoOf(projects.createdBy),
+  updated_by: whoOf(projects.updatedBy),
   updated_at: projects.updatedAt,
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
 };
 const detail = { ...summary, body_md: projects.bodyMd };
 const liveCover = and(eq(media.id, projects.coverId), isNull(media.deletedAt));
 
+type Project = Awaited<ReturnType<ProjectsService['getAdmin']>>;
+const audited = ({ title, slug, summary: short, role, year, stack, url, repo_url, status, position, cover, body_md }: Project) => ({
+  title, slug, summary: short, role, year, stack, url, repo_url, status, position, cover_id: cover?.id ?? null, body_md,
+});
+
 @Injectable()
 export class ProjectsService {
   constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService) {}
 
-  list(onlyPublic: boolean) {
+  async listPublic() {
+    return (await this.list(isPublicProject)).map(forPublic);
+  }
+
+  listAdmin() {
+    return this.list(notDeleted);
+  }
+
+  private list(where: SQL) {
     // id di akhir membuat urutan selalu sama walau posisi dan tahunnya kembar.
     return this.db.select(summary).from(projects).leftJoin(media, liveCover)
-      .where(onlyPublic ? isPublicProject : notDeleted)
+      .where(where)
       .orderBy(asc(projects.position), desc(projects.year), desc(projects.id)).limit(200);
   }
 
@@ -45,7 +62,7 @@ export class ProjectsService {
     const [row] = await this.db.select(detail).from(projects).leftJoin(media, liveCover)
       .where(and(isPublicProject, eq(projects.slug, slug)));
     if (!row) throw new NotFoundException();
-    return row;
+    return forPublic(row);
   }
 
   async getAdmin(id: string, tx: Executor = this.db) {
@@ -83,10 +100,9 @@ export class ProjectsService {
         publishedAt: input.status === 'publik' && !before.published_at ? new Date() : undefined,
         updatedBy: ctx.actorId,
       }).where(eq(projects.id, id));
-      await this.audit.record(ctx, 'updated', { type: 'project', id }, {
-        old: { title: before.title, status: before.status }, new: { title: input.title, status: input.status },
-      }, tx);
-      return this.getAdmin(id, tx);
+      const after = await this.getAdmin(id, tx);
+      await this.audit.record(ctx, 'updated', { type: 'project', id }, changesOf(audited(before), audited(after)), tx);
+      return after;
     });
   }
 

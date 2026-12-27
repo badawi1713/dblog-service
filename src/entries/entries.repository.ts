@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
+import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
 import { categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
@@ -50,6 +51,9 @@ const summary = {
   calories: entries.calories,
   entry_time: sql<string | null>`to_char(${entries.entryTime}, 'HH24:MI')`,
   published_at: entries.publishedAt,
+  created_at: entries.createdAt,
+  created_by: whoOf(entries.createdBy),
+  updated_by: whoOf(entries.updatedBy),
   updated_at: entries.updatedAt,
   tags: tagList.as('tag_list'),
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },

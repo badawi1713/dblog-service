@@ -21,7 +21,7 @@ describe('categories', () => {
   const admin = (method: Method, path: string) => api(method, `/admin${path}`).set('Cookie', cookie).set('Origin', ORIGIN);
   const add = async (body: object = {}) =>
     (await admin('post', '/categories').send({ name: 'Buku', icon: 'book', color: 'sky', position: 9, ...body }).expect(201)).body.data;
-  const editable = ({ id: _id, slug: _slug, entry_count: _count, ...rest }: Record<string, unknown>) => rest;
+  const editable = ({ id: _id, slug: _slug, entry_count: _count, created_at: _made, created_by: _by, updated_by: _to, ...rest }: Record<string, unknown>) => rest;
   const slugs = async () => (await api('get', '/categories').expect(200)).body.data.map((c: { slug: string }) => c.slug);
 
   it('menolak semua endpoint admin tanpa sesi', async () => {

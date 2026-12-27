@@ -164,7 +164,7 @@ describe('entries', () => {
     const { rows } = await app.get<Database>(DB).execute(sql`select action, old_values, new_values from audit_logs where auditable_type = 'entry' order by id`);
     expect(rows).toEqual([
       { action: 'created', old_values: null, new_values: { title: 'Leg day', status: 'privat' } },
-      { action: 'updated', old_values: { status: 'privat' }, new_values: { status: 'publik' } },
+      { action: 'updated', old_values: { status: 'privat', body_md: { length: 11 } }, new_values: { status: 'publik', body_md: { length: 13 } } },
     ]);
   });
 

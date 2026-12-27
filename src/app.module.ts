@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ActivityModule } from './audit/activity.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
 import { BoardModule } from './board/board.module.js';
@@ -29,6 +30,7 @@ import { WeatherModule } from './weather/weather.module.js';
     WeatherModule,
     EventsModule,
     BoardModule,
+    ActivityModule,
   ],
   controllers: [HealthController],
   providers: [

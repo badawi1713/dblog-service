@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, count, eq, isNull, ne, sql } from 'drizzle-orm';
-import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
+import { type AuditContext, AuditService, changesOf, type Executor } from '../audit/audit.service.js';
+import { whoOf } from '../audit/who.js';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { categories, entries } from '../database/schema.js';
@@ -19,10 +20,15 @@ const adminColumns = {
   ...look,
   id: categories.id,
   position: categories.position,
+  created_at: categories.createdAt,
+  created_by: whoOf(categories.createdBy),
+  updated_by: whoOf(categories.updatedBy),
   updated_at: categories.updatedAt,
   entry_count: count(entries.id),
 };
 const byPosition = [asc(categories.position), asc(categories.name)];
+
+const audited = ({ name, icon, color, position, show_in_gallery }: Record<keyof CreateCategory, unknown>) => ({ name, icon, color, position, show_in_gallery });
 
 @Injectable()
 export class CategoriesService {
@@ -64,8 +70,9 @@ export class CategoriesService {
       const before = await this.get(id, tx);
       if (before.updated_at.getTime() !== new Date(input.updated_at).getTime()) throw new ConflictException();
       await tx.update(categories).set({ ...this.values(input), updatedBy: ctx.actorId }).where(eq(categories.id, id));
-      await this.audit.record(ctx, 'updated', { type: 'category', id }, { old: { name: before.name }, new: { name: input.name } }, tx);
-      return this.get(id, tx);
+      const after = await this.get(id, tx);
+      await this.audit.record(ctx, 'updated', { type: 'category', id }, changesOf(audited(before), audited(after)), tx);
+      return after;
     });
   }
 

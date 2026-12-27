@@ -28,7 +28,7 @@ describe('portfolio', () => {
   };
   const addProject = async (body: object = {}) =>
     (await admin('post', '/projects').send({ title: 'Toko Daring', year: 2025, ...body }).expect(201)).body.data;
-  const editable = ({ id: _id, slug: _slug, cover, published_at: _at, ...rest }: Record<string, any>) => ({ ...rest, cover_id: cover?.id ?? null });
+  const editable = ({ id: _id, slug: _slug, cover, published_at: _at, created_at: _made, created_by: _by, updated_by: _to, ...rest }: Record<string, any>) => ({ ...rest, cover_id: cover?.id ?? null });
 
   it('menolak semua endpoint admin tanpa sesi', async () => {
     const paths: [Method, string][] = [
@@ -133,7 +133,7 @@ describe('portfolio', () => {
     await add('Satu bulan', '2019-05', '2019-05').expect(201);
     const list = async () => (await api('get', '/experiences').expect(200)).body.data;
     expect((await list()).map((e: { company: string; ended: string | null }) => [e.company, e.ended])).toEqual([['Sekarang', null], ['Lama', '2022-03'], ['Satu bulan', '2019-05']]);
-    const { id, ...body } = now;
+    const { id, created_at: _made, created_by: _by, updated_by: _to, ...body } = now;
     await admin('put', `/experiences/${id}`).send({ ...body, ended: '2026-12' }).expect(200);
     await admin('put', `/experiences/${id}`).send(body).expect(409);
     await admin('delete', `/experiences/${id}`).expect(204);

@@ -1,6 +1,7 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
-import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
+import { type AuditContext, AuditService, changesOf, type Executor } from '../audit/audit.service.js';
+import { forPublic } from '../audit/who.js';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { categories, entries } from '../database/schema.js';
@@ -9,7 +10,10 @@ import type { AdminListQuery, CreateEntry, PublicListQuery, UpdateEntry } from '
 import { EntriesRepository, type ListFilter } from './entries.repository.js';
 import { nextFreeSlug, slugify } from './slug.js';
 
-const AUDITED = ['title', 'slug', 'category', 'status', 'entry_date', 'entry_time', 'calories'] as const;
+type Entry = NonNullable<Awaited<ReturnType<EntriesRepository['findById']>>>;
+const audited = ({ title, slug, excerpt, category, status, entry_date, entry_time, calories, tags, cover, body_md }: Entry) => ({
+  title, slug, excerpt, category: category.name, status, entry_date, entry_time, calories, tags: tags.map(({ name }) => name), cover_id: cover?.id ?? null, body_md,
+});
 
 @Injectable()
 export class EntriesService {
@@ -19,8 +23,9 @@ export class EntriesService {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
-  listPublic(query: PublicListQuery) {
-    return this.paginate({ ...query, status: 'publik' });
+  async listPublic(query: PublicListQuery) {
+    const { data, meta } = await this.paginate({ ...query, status: 'publik' });
+    return { data: data.map(forPublic), meta };
   }
 
   listAdmin(query: AdminListQuery) {
@@ -28,7 +33,7 @@ export class EntriesService {
   }
 
   async getPublic(slug: string) {
-    return this.found(await this.repo.findPublicBySlug(slug));
+    return forPublic(this.found(await this.repo.findPublicBySlug(slug)));
   }
 
   async getAdmin(id: string) {
@@ -90,10 +95,7 @@ export class EntriesService {
       if (input.tags) await this.repo.setTags(id, input.tags, tx);
 
       const after = this.found(await this.repo.findById(id, tx));
-      const audited = (row: typeof after) => ({ ...row, category: row.category.slug });
-      const changed = AUDITED.filter((key) => audited(before)[key] !== audited(after)[key]);
-      const pick = (row: typeof after) => Object.fromEntries(changed.map((key) => [key, audited(row)[key]]));
-      await this.audit.record(ctx, 'updated', { type: 'entry', id }, { old: pick(before), new: pick(after) }, tx);
+      await this.audit.record(ctx, 'updated', { type: 'entry', id }, changesOf(audited(before), audited(after)), tx);
       return after;
     });
   }

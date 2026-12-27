@@ -1,6 +1,9 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
+import { readdir } from 'node:fs/promises';
+import sharp from 'sharp';
 import request from 'supertest';
+import { ENV, type Env } from '../src/config/env.js';
 import { BoardService } from '../src/board/board.service.js';
 import { DB, type Database } from '../src/database/database.module.js';
 import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
@@ -49,7 +52,7 @@ describe('papan', () => {
   it('tidak membuka IP, status, atau kunci pemilik ke pengunjung', async () => {
     const { note, owner } = await submit();
     await approve(note).expect(200);
-    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'name', 'reply', 'reviewed_at', 'updated_at'];
+    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'image', 'name', 'reply', 'reviewed_at', 'updated_at'];
     expect(Object.keys((await shown())[0]).toSorted()).toEqual(keys);
     expect(Object.keys((await visitor('get', '/mine', undefined, owner)).body.data[0]).toSorted()).toEqual([...keys, 'status'].toSorted());
   });
@@ -105,12 +108,14 @@ describe('papan', () => {
     expect(deleted.data[0]).toMatchObject({ id: note.id, ip: '203.0.113.7' });
     expect(deleted.counts).toEqual({ menunggu: 0, tampil: 0, ditolak: 0, dihapus: 1 });
 
+    await request(app.getHttpServer()).post('/api/v1/auth/login').set('Origin', ORIGIN).send({ email: 'orang@example.test', password: 'salah-semua', code: '000000' }).expect(401);
     await app.get(BoardService).forgetOldAddresses();
     expect((await log())[0].ip).toBe('203.0.113.7');
     await db().execute(sql`update board_notes set created_at = created_at - interval '91 days'`);
     await db().execute(sql`update audit_logs set created_at = created_at - interval '91 days'`);
     await app.get(BoardService).forgetOldAddresses();
     expect((await log()).filter((row: { by_admin: boolean }) => !row.by_admin).every((row: { ip: string | null }) => row.ip === null)).toBe(true);
+    expect((await db().execute(sql`select count(*)::int as n from audit_logs where actor_id is null and ip is not null`)).rows).toEqual([{ n: 0 }]);
     expect((await db().execute(sql`select ip, network from board_notes`)).rows).toEqual([{ ip: null, network: null }]);
   });
 
@@ -127,6 +132,64 @@ describe('papan', () => {
     const codes: number[] = [];
     for (let i = 0; i < 7; i += 1) codes.push((await visitor('post', '', '203.0.113.40').send({ body: '', color: 'biru' })).status);
     expect(codes).toEqual([422, 422, 422, 422, 422, 429, 429]);
+  });
+
+  describe('gambar', () => {
+    const photo = (width = 2000, height = 1000) => sharp({ create: { width, height, channels: 3, background: '#cfe7fb' } }).withExif({ IFD3: { GPSLatitudeRef: 'S' } }).jpeg().toBuffer();
+    const files = async () => (await readdir(app.get<Env>(ENV).MEDIA_DIR).catch(() => [] as string[])).length;
+    const send = (file: Buffer, ip = '203.0.113.50') => visitor('post', '', ip).field('body', 'Lihat ini').field('color', 'biru').field('name', 'Rani').attach('file', file, 'foto.jpg');
+    const view = (id: string, key = '') => request(app.getHttpServer()).get(`/api/v1/media/${id}`).set('Cookie', key);
+
+    it('dikecilkan, dibersihkan, dan hanya terlihat orang lain setelah disetujui', async () => {
+      const res = await send(await photo()).expect(201);
+      const owner = res.get('Set-Cookie')![0]!.split(';')[0]!;
+      const { image } = res.body.data;
+      expect(image).toMatchObject({ width: 800, height: 400, alt: 'Gambar dari Rani' });
+      await view(image.id).expect(404);
+      await view(image.id, (await submit('203.0.113.51')).owner).expect(404);
+      const mine = await view(image.id, owner).buffer().expect(200);
+      expect(mine.get('Cache-Control')).toContain('no-store');
+      expect(await sharp(mine.body).metadata()).toMatchObject({ format: 'webp', width: 800 });
+      expect((await sharp(mine.body).metadata()).exif).toBeUndefined();
+      await view(image.id, cookie).expect(200);
+      await approve(res.body.data).expect(200);
+      await view(image.id).expect(200);
+      expect((await shown())[0].image.id).toBe(image.id);
+    });
+
+    it('gambar yang diganti atau dihapus benar-benar hilang, dan pergantiannya direview ulang', async () => {
+      const start = await files();
+      const res = await send(await photo()).expect(201);
+      const owner = res.get('Set-Cookie')![0]!.split(';')[0]!;
+      const { id, image } = res.body.data;
+      await approve(res.body.data).expect(200);
+      const same = { name: 'Rani', body: 'Lihat ini', color: 'biru' };
+      expect((await visitor('put', `/${id}`, undefined, owner).send(same).expect(200)).body.data).toMatchObject({ status: 'tampil', image: { id: image.id } });
+      const swapped = (await visitor('put', `/${id}`, undefined, owner).field(same).attach('file', await photo(500, 500), 'b.jpg').expect(200)).body.data;
+      expect(swapped).toMatchObject({ status: 'menunggu', image: { width: 500 } });
+      await view(image.id, cookie).expect(404);
+      expect(await files()).toBe(start + 1);
+      const without = (await visitor('put', `/${id}`, undefined, owner).send({ ...same, image: 'lepas' }).expect(200)).body.data;
+      expect(without.image).toBeNull();
+      expect(await files()).toBe(start);
+      await visitor('put', `/${id}`, undefined, owner).field(same).attach('file', await photo(500, 500), 'b.jpg').expect(200);
+      await visitor('delete', `/${id}`, undefined, owner).expect(204);
+      expect(await files()).toBe(start);
+      const log = (await admin('get', `/${id}/history`)).body.data;
+      expect(log.map((row: { action: string; new_values: { image?: boolean } | null }) => [row.action, row.new_values?.image])).toEqual([['created', true], ['reviewed', undefined], ['updated', true], ['updated', false], ['updated', true], ['deleted', undefined]]);
+    });
+
+    it('menolak berkas palsu dan terlalu besar, dan tidak meninggalkan berkas saat jatahnya habis', async () => {
+      const start = await files();
+      await send(Buffer.from('<svg onload="alert(1)"></svg>')).expect(422);
+      await send(Buffer.alloc(6 * 1024 * 1024)).expect(413);
+      const file = await photo(300, 300);
+      const both = await Promise.all([send(file), send(file)]);
+      expect(both.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([201, 429]);
+      expect(await files()).toBe(start + 1);
+      await visitor('post', '', '203.0.113.60').field('body', 'x').field('color', 'biru').attach('file', file, 'a.jpg').attach('file', file, 'b.jpg').expect((r) => { if (r.status < 400) throw new Error('dua gambar diterima'); });
+      expect(await files()).toBe(start + 1);
+    });
   });
 
   it('admin bisa menempel tanpa batas harian, dan endpoint admin butuh sesi', async () => {

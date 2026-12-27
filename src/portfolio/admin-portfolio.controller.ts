@@ -39,7 +39,7 @@ export class AdminProjectsController {
   @Get()
   @Header('Cache-Control', 'no-store')
   async list() {
-    return { data: await this.projects.list(false) };
+    return { data: await this.projects.listAdmin() };
   }
 
   @Get(':id')
@@ -71,6 +71,12 @@ export class AdminProjectsController {
 @UseGuards(SessionGuard)
 export class AdminExperiencesController {
   constructor(@Inject(ExperiencesService) private readonly experiences: ExperiencesService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list() {
+    return { data: await this.experiences.list() };
+  }
 
   @Get(':id')
   @Header('Cache-Control', 'no-store')

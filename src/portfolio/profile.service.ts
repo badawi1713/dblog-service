@@ -1,10 +1,16 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
+import { type AuditContext, AuditService, changesOf, type Executor } from '../audit/audit.service.js';
+import { forPublic, whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
 import { media, profile } from '../database/schema.js';
 import { assertImage } from '../media/assert-image.js';
 import type { ProfileInput } from './portfolio.dto.js';
+
+type Profile = NonNullable<Awaited<ReturnType<ProfileService['get']>>>;
+const audited = ({ name, headline, greeting, favorite, intro, about_md, skills, links, photo, birth_date }: Profile) => ({
+  name, headline, greeting, favorite, intro, about_md, skills, links, photo_id: photo?.id ?? null, birth_date,
+});
 
 @Injectable()
 export class ProfileService {
@@ -15,7 +21,7 @@ export class ProfileService {
     const row = await this.get();
     if (!row) return null;
     const { birth_date: _, ...visible } = row;
-    return visible;
+    return forPublic(visible);
   }
 
   /** null berarti pemilik belum mengisi profil. Itu keadaan wajar, bukan 404. */
@@ -33,6 +39,8 @@ export class ProfileService {
       birth_date: profile.birthDate,
       // Hari ini dihitung menurut WIB, supaya umurnya bertambah tepat di tengah malam.
       age: sql<number | null>`extract(year from age((now() at time zone 'Asia/Jakarta')::date, ${profile.birthDate}))::int`,
+      created_at: profile.createdAt,
+      updated_by: whoOf(profile.updatedBy),
       updated_at: profile.updatedAt,
     }).from(profile).leftJoin(media, and(eq(media.id, profile.photoId), isNull(media.deletedAt)));
     return row ?? null;
@@ -52,8 +60,10 @@ export class ProfileService {
       };
       if (before) await tx.update(profile).set(values);
       else await tx.insert(profile).values(values);
-      await this.audit.record(ctx, before ? 'updated' : 'created', { type: 'profile', id: null }, { new: { name: input.name } }, tx);
-      return (await this.get(tx))!;
+      const after = (await this.get(tx))!;
+      if (before) await this.audit.record(ctx, 'updated', { type: 'profile', id: null }, changesOf(audited(before), audited(after), ['birth_date']), tx);
+      else await this.audit.record(ctx, 'created', { type: 'profile', id: null }, { new: { name: input.name } }, tx);
+      return after;
     });
   }
 }

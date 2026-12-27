@@ -22,6 +22,23 @@ export function auditContext(req: Request): AuditContext {
   };
 }
 
+const LONG_TEXT = 200;
+
+/**
+ * Isian yang berubah saja, dari dan menjadi apa. Isi tulisan (`*_md`) dan teks panjang cukup dicatat panjangnya, supaya tulisan pribadi tidak tersalin ke log.
+ * Nilai isian di `secret` tidak pernah masuk log, hanya fakta bahwa isian itu berubah.
+ */
+export function changesOf(before: object, after: object, secret: string[] = []) {
+  const [from, to] = [before, after] as Record<string, unknown>[];
+  const keys = Object.keys(to!).filter((key) => JSON.stringify(from![key]) !== JSON.stringify(to![key]));
+  const pick = (row: Record<string, unknown>) => Object.fromEntries(keys.map((key) => {
+    const value = row[key];
+    if (secret.includes(key)) return [key, null];
+    return [key, typeof value === 'string' && (key.endsWith('_md') || value.length > LONG_TEXT) ? { length: value.length } : value];
+  }));
+  return { old: pick(from!), new: pick(to!) };
+}
+
 @Injectable()
 export class AuditService {
   constructor(@Inject(DB) private readonly db: Database) {}

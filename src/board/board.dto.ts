@@ -28,6 +28,10 @@ export const noteSchema = z.strictObject({
 });
 export type NoteInput = z.infer<typeof noteSchema>;
 
+/** Saat mengedit, gambar lama bisa dilepas. Gambar baru yang ikut dikirim selalu menggantikannya. */
+export const editNoteSchema = noteSchema.extend({ image: z.enum(['tetap', 'lepas']).default('tetap') });
+export type EditNote = z.infer<typeof editNoteSchema>;
+
 export const reviewSchema = z.strictObject({
   status: z.enum(NOTE_STATUSES, 'Pilih statusnya dulu.'),
   reply: z.string().trim().max(60).regex(REPLY, 'Balasannya 1 sampai 3 emoji.').default(''),

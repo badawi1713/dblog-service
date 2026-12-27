@@ -20,7 +20,7 @@ export class PortfolioController {
 
   @Get('projects')
   async listProjects() {
-    return { data: await this.projects.list(true) };
+    return { data: await this.projects.listPublic() };
   }
 
   @Get('projects/:slug')
@@ -30,6 +30,6 @@ export class PortfolioController {
 
   @Get('experiences')
   async listExperiences() {
-    return { data: await this.experiences.list() };
+    return { data: await this.experiences.listPublic() };
   }
 }

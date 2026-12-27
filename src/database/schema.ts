@@ -225,6 +225,7 @@ export const boardNotes = pgTable('board_notes', {
   body: text().notNull(),
   color: text().notNull(),
   status: noteStatus().notNull().default('menunggu'),
+  imageId: uuid('image_id').references(() => media.id),
   /** Balasan admin, satu sampai tiga emoji. */
   reply: text().notNull().default(''),
   /** Hash kunci di cookie penulisnya. Kosong kalau ditulis admin. */
@@ -245,6 +246,7 @@ export const boardNotes = pgTable('board_notes', {
   // Satu catatan per jaringan per hari dijaga database, jadi dua kiriman serentak tetap hanya lolos satu. Yang sudah dihapus tetap dihitung.
   uniqueIndex('board_notes_daily_unique').on(t.network, t.postedOn),
   index('board_notes_status_index').on(t.status, t.createdAt),
+  index('board_notes_image_index').on(t.imageId),
   index('board_notes_owner_index').on(t.ownerHash),
 ]);
 

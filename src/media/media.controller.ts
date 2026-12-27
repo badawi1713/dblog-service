@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService } from '../auth/auth.service.js';
 import { sessionToken } from '../auth/session.guard.js';
+import { hashOwner, ownerToken } from '../board/owner.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { MediaService, VARIANT_WIDTHS } from './media.service.js';
 
@@ -22,9 +23,10 @@ export class MediaController {
   async get(@Param('id', new ZodPipe(z.uuid())) id: string, @Query(new ZodPipe(sizeSchema)) { w }: z.infer<typeof sizeSchema>, @Req() req: Request, @Res() res: Response) {
     const file = await this.media.find(id, w);
     if (!file.isPublic) {
-      const token = sessionToken(req);
+      const [token, owner] = [sessionToken(req), ownerToken(req)];
+      const allowed = (token && await this.auth.resolveSession(token)) || (owner && await this.media.belongsTo(id, hashOwner(owner)));
       // 404, bukan 401, supaya orang lain tidak tahu gambar ini ada.
-      if (!token || !(await this.auth.resolveSession(token))) throw new NotFoundException();
+      if (!allowed) throw new NotFoundException();
     }
     res.setHeader('Content-Type', file.mime);
     // Hanya satu jam, supaya gambar ikut hilang tidak lama setelah catatannya dijadikan privat.
