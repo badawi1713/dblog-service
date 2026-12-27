@@ -9,10 +9,10 @@ export const ICONS = [
 export const COLORS = ['coral', 'yellow', 'lilac', 'teal', 'green', 'sky', 'pink', 'sand'] as const;
 
 export const createCategorySchema = z.strictObject({
-  name: z.string().trim().min(1, 'Nama wajib diisi.').max(24, 'Nama paling panjang 24 karakter.')
-    .refine((name) => name === '' || toSlug(name) !== '', 'Nama perlu huruf Latin atau angka.'),
-  icon: z.enum(ICONS, 'Pilih salah satu ikon.'),
-  color: z.enum(COLORS, 'Pilih salah satu warna.'),
+  name: z.string().trim().min(1, 'Namanya belum diisi.').max(24, 'Namanya maksimal 24 karakter.')
+    .refine((name) => name === '' || toSlug(name) !== '', 'Namanya harus ada huruf Latin atau angkanya.'),
+  icon: z.enum(ICONS, 'Pilih ikonnya dulu.'),
+  color: z.enum(COLORS, 'Pilih warnanya dulu.'),
   position: z.number('Tulis angka 0 sampai 999.').int('Tulis angka 0 sampai 999.').min(0, 'Tulis angka 0 sampai 999.').max(999, 'Tulis angka 0 sampai 999.').default(0),
   show_in_gallery: z.boolean().default(false),
 });

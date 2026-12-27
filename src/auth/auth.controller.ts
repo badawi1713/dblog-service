@@ -9,9 +9,9 @@ import { AuthService, type Credentials, LOCKOUT_SECONDS, SESSION_HOURS } from '.
 import { CurrentUser, SESSION_COOKIE, SessionGuard, sessionToken } from './session.guard.js';
 
 const loginSchema = z.object({
-  email: z.email('Tulis alamat email yang lengkap.').max(254),
-  password: z.string().min(1, 'Kata sandi wajib diisi.').max(200),
-  code: z.string().regex(/^\d{6}$/, 'Kode terdiri dari 6 angka.'),
+  email: z.email('Tulis email yang lengkap.').max(254),
+  password: z.string().min(1, 'Password-nya belum diisi.').max(200),
+  code: z.string().regex(/^\d{6}$/, 'Kodenya 6 angka.'),
 });
 
 @Controller('auth')

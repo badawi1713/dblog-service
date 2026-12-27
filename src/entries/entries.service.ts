@@ -107,7 +107,7 @@ export class EntriesService {
   private async categoryId(slug: string, tx: Executor) {
     const [row] = await tx.select({ id: categories.id }).from(categories)
       .where(and(eq(categories.slug, slug), isNull(categories.deletedAt))).for('share');
-    if (!row) throw new DetailedException(422, { category: ['Pilih salah satu kategori.'] });
+    if (!row) throw new DetailedException(422, { category: ['Pilih kategorinya dulu.'] });
     return row.id;
   }
 

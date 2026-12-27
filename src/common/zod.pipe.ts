@@ -12,7 +12,7 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
 
   transform(value: unknown): T {
     // PostgreSQL menolak karakter NUL di kolom teks. Ditolak di sini supaya hasilnya 422, bukan 500.
-    if (hasNul(value)) throw new DetailedException(422, { _: ['Isian memuat karakter yang tidak sah.'] });
+    if (hasNul(value)) throw new DetailedException(422, { _: ['Ada karakter yang nggak bisa dipakai.'] });
     const result = this.schema.safeParse(value ?? {});
     if (result.success) return result.data;
     const details: Record<string, string[]> = {};

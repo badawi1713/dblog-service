@@ -3,17 +3,17 @@ import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 
 const ERRORS: Record<number, [code: string, message: string]> = {
-  400: ['BAD_REQUEST', 'Permintaan tidak bisa dibaca.'],
-  401: ['UNAUTHENTICATED', 'Kamu perlu masuk dulu.'],
-  403: ['FORBIDDEN', 'Permintaan ini tidak diizinkan.'],
-  404: ['NOT_FOUND', 'Tidak ditemukan.'],
-  409: ['CONFLICT', 'Data sudah berubah sejak dibuka.'],
-  413: ['PAYLOAD_TOO_LARGE', 'Ukuran kiriman terlalu besar.'],
-  415: ['UNSUPPORTED_MEDIA_TYPE', 'Jenis kiriman tidak didukung.'],
-  422: ['VALIDATION_FAILED', 'Ada isian yang perlu diperbaiki.'],
-  429: ['TOO_MANY_REQUESTS', 'Terlalu banyak percobaan. Coba lagi sebentar lagi.'],
-  500: ['SERVER_ERROR', 'Terjadi kesalahan di server.'],
-  503: ['SERVICE_UNAVAILABLE', 'Layanan sedang tidak tersedia.'],
+  400: ['BAD_REQUEST', 'Datanya nggak bisa dibaca.'],
+  401: ['UNAUTHENTICATED', 'Login dulu, ya.'],
+  403: ['FORBIDDEN', 'Ini nggak diizinkan.'],
+  404: ['NOT_FOUND', 'Nggak ketemu.'],
+  409: ['CONFLICT', 'Datanya sudah berubah sejak kamu buka.'],
+  413: ['PAYLOAD_TOO_LARGE', 'Ukurannya kebesaran.'],
+  415: ['UNSUPPORTED_MEDIA_TYPE', 'Jenis datanya belum didukung.'],
+  422: ['VALIDATION_FAILED', 'Ada yang perlu dibenerin dulu.'],
+  429: ['TOO_MANY_REQUESTS', 'Kebanyakan percobaan. Tunggu sebentar, lalu coba lagi.'],
+  500: ['SERVER_ERROR', 'Ada yang error di server. Coba lagi sebentar lagi.'],
+  503: ['SERVICE_UNAVAILABLE', 'Servernya lagi nggak bisa dipakai. Coba lagi sebentar lagi.'],
 };
 
 /** Rincian per isian. Hanya nilai dari kelas ini yang dikirim apa adanya ke klien. */

@@ -75,7 +75,7 @@ export class CategoriesService {
       const all = await tx.select({ id: categories.id }).from(categories).where(notDeleted).orderBy(categories.id).for('update');
       const row = await this.get(id, tx);
       if (row.entry_count > 0) throw new DetailedException(422, { delete: [`Masih dipakai ${row.entry_count} catatan. Pindahkan dulu ke kategori lain.`] });
-      if (all.length === 1) throw new DetailedException(422, { delete: ['Ini kategori terakhir. Setiap catatan perlu kategori.'] });
+      if (all.length === 1) throw new DetailedException(422, { delete: ['Ini kategori terakhir, dan tiap catatan butuh kategori.'] });
       await tx.update(categories).set({ deletedAt: new Date(), deletedBy: ctx.actorId }).where(eq(categories.id, id));
       await this.audit.record(ctx, 'deleted', { type: 'category', id }, { old: { name: row.name } }, tx);
     });

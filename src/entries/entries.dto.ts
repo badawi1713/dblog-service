@@ -24,17 +24,17 @@ export const adminListSchema = z.object({ ...page, ...filters, status: z.enum(ST
 export type AdminListQuery = z.infer<typeof adminListSchema>;
 
 const fields = {
-  title: z.string().trim().min(1, 'Judul wajib diisi.').max(200, 'Judul paling panjang 200 karakter.'),
-  excerpt: z.string().trim().max(300, 'Cuplikan paling panjang 300 karakter.'),
-  body_md: z.string().max(200_000, 'Isi catatan terlalu panjang.'),
+  title: z.string().trim().min(1, 'Judulnya belum diisi.').max(200, 'Judulnya maksimal 200 karakter.'),
+  excerpt: z.string().trim().max(300, 'Cuplikannya maksimal 300 karakter.'),
+  body_md: z.string().max(200_000, 'Isi catatannya kepanjangan.'),
   // Slug kategori. Keberadaannya diperiksa di EntriesService, karena daftarnya ada di database.
-  category: z.string('Pilih salah satu kategori.').min(1, 'Pilih salah satu kategori.').max(80),
-  status: z.enum(STATUSES, 'Pilih salah satu status.'),
+  category: z.string('Pilih kategorinya dulu.').min(1, 'Pilih kategorinya dulu.').max(80),
+  status: z.enum(STATUSES, 'Pilih statusnya dulu.'),
   entry_date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.'),
-  tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag perlu huruf Latin atau angka.')).max(10, 'Paling banyak 10 tag.'),
+  tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag harus ada huruf Latin atau angkanya.')).max(10, 'Maksimal 10 tag.'),
   cover_id: z.uuid().nullable(),
 };
-const slug = z.string().max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug hanya huruf kecil, angka, dan tanda hubung.');
+const slug = z.string().max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug cuma boleh huruf kecil, angka, dan tanda hubung.');
 
 export const createEntrySchema = z.strictObject({
   ...fields,

@@ -33,7 +33,7 @@ export class MediaService {
   ) {}
 
   async store(file: Buffer | undefined, alt: string, ctx: AuditContext) {
-    if (!file?.length) throw new DetailedException(422, { file: ['Pilih satu gambar.'] });
+    if (!file?.length) throw new DetailedException(422, { file: ['Pilih gambarnya dulu.'] });
     const { data, info } = await this.process(file);
     const name = `${randomUUID()}.webp`;
     const target = this.pathOf(name);
@@ -77,7 +77,7 @@ export class MediaService {
   }
 
   private async process(file: Buffer) {
-    const invalid = new DetailedException(422, { file: ['Gambar harus JPEG, PNG, atau WebP yang utuh, paling besar 40 megapiksel.'] });
+    const invalid = new DetailedException(422, { file: ['Gambarnya harus JPEG, PNG, atau WebP yang nggak rusak, maksimal 40 megapiksel.'] });
     if (!isSupportedImage(file)) throw invalid;
     try {
       // sharp membuang semua metadata, termasuk lokasi GPS. Rotasi dari EXIF diterapkan dulu.
