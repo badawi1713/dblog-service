@@ -85,7 +85,7 @@ export const categories = pgTable('categories', {
 
 export const entries = pgTable('entries', {
   id: id(),
-  // Nomor koleksi yang tampil sebagai "No. 024". Identity aman walau dua catatan dibuat bersamaan.
+  // Urutan dibuat, dipakai untuk mengurutkan catatan di tanggal yang sama. Nomor "No. 024" yang tampil dihitung dari tanggal, lihat entries.repository.ts.
   number: integer().notNull().generatedAlwaysAsIdentity(),
   title: text().notNull(),
   slug: text().notNull(),

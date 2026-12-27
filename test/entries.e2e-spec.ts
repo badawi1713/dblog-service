@@ -27,7 +27,7 @@ describe('entries', () => {
   const publicSlugs = async (query = '') => (await api('get', `/entries${query}`).expect(200)).body.data.map((e: { slug: string }) => e.slug);
 
   it('membuat catatan sebagai privat kalau status tidak disebut', async () => {
-    expect(await create()).toMatchObject({ status: 'privat', number: 1, published_at: null, slug: 'leg-day' });
+    expect(await create()).toMatchObject({ status: 'privat', number: null, published_at: null, slug: 'leg-day' });
   });
 
   it.each(['draft', 'privat'])('menyembunyikan catatan %s dari semua jalur publik', async (status) => {
@@ -56,8 +56,24 @@ describe('entries', () => {
     }
   });
 
+  it('memberi nomor urut dari tanggal terlama, tanpa menghitung catatan yang tidak publik', async () => {
+    const add = (title: string, entry_date: string, status = 'publik') => create({ title, entry_date, status });
+    const numbers = async (query = '') => (await api('get', `/entries${query}`).expect(200)).body.data.map((e: { title: string; number: number }) => [e.title, e.number]);
+    await add('Baru', '2026-12-20');
+    await add('Rahasia', '2026-12-01', 'privat');
+    const old = await add('Lama', '2026-03-01');
+    await add('Baru kedua', '2026-12-20');
+    expect(await numbers()).toEqual([['Baru kedua', 3], ['Baru', 2], ['Lama', 1]]);
+    // Filter tidak mengubah nomor, dan halaman catatannya memakai nomor yang sama.
+    expect(await numbers('?month=2026-12')).toEqual([['Baru kedua', 3], ['Baru', 2]]);
+    expect((await api('get', '/entries/baru')).body.data.number).toBe(2);
+
+    await admin('delete', `/${old.id}`).expect(204);
+    expect(await numbers()).toEqual([['Baru kedua', 2], ['Baru', 1]]);
+  });
+
   it('memberi slug dan nomor berbeda untuk judul sama yang disimpan bersamaan', async () => {
-    const made = await Promise.all([create(), create(), create()]);
+    const made = await Promise.all([1, 2, 3].map(() => create({ status: 'publik' })));
     expect(made.map((e) => e.slug).toSorted((a, b) => a.localeCompare(b))).toEqual(['leg-day', 'leg-day-2', 'leg-day-3']);
     expect(new Set(made.map((e) => e.number)).size).toBe(3);
   });

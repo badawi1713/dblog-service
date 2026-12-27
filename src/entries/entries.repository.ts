@@ -27,9 +27,20 @@ const tagList = sql<{ name: string; slug: string }[]>`(
   where et.entry_id = ${sql.raw('"entries"."id"')}
 )`;
 
+/*
+ * Nomor yang tampil: urutan catatan publik dari tanggal terlama. Dihitung saat dibaca, jadi tetap urut
+ * walau ada catatan baru untuk tanggal lama. Kolom entries.number hanya menentukan urutan di tanggal yang sama.
+ * Catatan privat dan draft bernilai null, supaya nomor publik tidak bolong.
+ */
+const publicNumber = sql<number | null>`case when ${sql.raw('"entries"."status"')} = 'publik' and ${sql.raw('"entries"."deleted_at"')} is null then (
+  select count(*)::int from entries e
+  where e.status = 'publik' and e.deleted_at is null
+    and (e.entry_date, e.number) <= (${sql.raw('"entries"."entry_date"')}, ${sql.raw('"entries"."number"')})
+) end`;
+
 const summary = {
   id: entries.id,
-  number: entries.number,
+  number: publicNumber.as('public_number'),
   title: entries.title,
   slug: entries.slug,
   excerpt: entries.excerpt,
