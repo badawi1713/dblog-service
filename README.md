@@ -45,7 +45,7 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | GET | `/profile`, `/experiences` | publik |
 | GET | `/projects`, `/projects/:slug` | publik |
 | GET | `/tags`, `/archive-months` | publik |
-| GET | `/media/:id` | publik kalau dipakai catatan publik |
+| GET | `/media/:id` | publik kalau dipakai catatan atau proyek publik, atau profil |
 | POST | `/auth/login`, `/auth/logout` | login 10 kali per menit per IP |
 | GET | `/auth/me` | admin |
 | GET, POST | `/admin/entries` | admin |
