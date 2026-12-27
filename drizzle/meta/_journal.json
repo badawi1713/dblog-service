@@ -64,6 +64,13 @@
       "when": 1798356380657,
       "tag": "0008_calories",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798357959018,
+      "tag": "0009_daily_hours",
+      "breakpoints": true
     }
   ]
 }

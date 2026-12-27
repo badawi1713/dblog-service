@@ -5,15 +5,17 @@ import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { ErrorFilter } from './common/error.filter.js';
+import { DailyHoursModule } from './daily-hours/daily-hours.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
 import { PortfolioModule } from './portfolio/portfolio.module.js';
+import { WeatherModule } from './weather/weather.module.js';
 
 @Module({
   imports: [
-    // Satu kunjungan beranda memakai 8 permintaan baca, jadi batas umumnya longgar. Login punya batas sendiri.
+    // Satu kunjungan beranda memakai 10 permintaan baca, jadi batas umumnya longgar. Login punya batas sendiri.
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 300 }] }),
     DatabaseModule,
     AuthModule,
@@ -21,6 +23,8 @@ import { PortfolioModule } from './portfolio/portfolio.module.js';
     EntriesModule,
     MediaModule,
     PortfolioModule,
+    DailyHoursModule,
+    WeatherModule,
   ],
   controllers: [HealthController],
   providers: [

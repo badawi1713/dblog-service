@@ -1,6 +1,6 @@
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
-  boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
+  boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint,
   text, time, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -177,6 +177,16 @@ export const experiences = pgTable('experiences', {
   ...timestamps,
   ...actors,
 }, (t) => [check('experiences_period_check', sql`${t.endedOn} is null or ${t.endedOn} >= ${t.startedOn}`)]);
+
+/** Bahan grafik jam ngoding dan layar, diisi oleh `coding:import`. */
+export const dailyHours = pgTable('daily_hours', {
+  date: date({ mode: 'string' }).primaryKey(),
+  /** Menit di tiap jam, 24 angka dari jam 00. */
+  coding: smallint().array().notNull(),
+  /** Kosong kalau tidak tercatat, misalnya hari yang sudah hilang dari log Mac. */
+  screen: smallint().array(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+}, (t) => [check('daily_hours_length_check', sql`cardinality(${t.coding}) = 24 and cardinality(${t.screen}) = 24`)]);
 
 export const auditLogs = pgTable('audit_logs', {
   id: id(),

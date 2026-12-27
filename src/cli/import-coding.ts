@@ -2,12 +2,12 @@ import { execFile } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { loadEnv } from '../config/env.js';
 import * as schema from '../database/schema.js';
-import { codingDays, describeCoding, screenHours } from '../entries/coding.js';
+import { codingDays, describeCoding, type Hourly, screenTime } from '../entries/coding.js';
 
 /**
  * Membuat satu catatan Kode per hari dari riwayat git di laptop ini. Hanya waktu commit yang dibaca:
@@ -46,7 +46,12 @@ try {
   }
   // pmset hanya ada di Mac. Tanpa itu, catatannya tetap dibuat tanpa jam layar.
   const log = await run('pmset', ['-g', 'log'], { maxBuffer: 256 * 1024 * 1024 }).then(({ stdout }) => stdout, () => '');
-  const days = codingDays(times, screenHours(log)).filter(({ date }) => date >= since);
+  const screen = screenTime(log);
+  const days = codingDays(times, screen).filter(({ date }) => date >= since);
+  // Hari tanpa commit tetap masuk grafik kalau layarnya menyala, tapi tidak dibuatkan catatan.
+  const idle = Array.from({ length: 24 }, () => 0);
+  const graph = new Map([...screen].filter(([date]) => date >= since).map(([date, hourly]) => [date, { coding: idle, screen: hourly as Hourly | null }]));
+  for (const { date, coding, screen: shown } of days) graph.set(date, { coding, screen: shown });
   const count = await drizzle(pool, { schema }).transaction(async (tx) => {
     const { entries, categories } = schema;
     const [code] = await tx.select({ id: categories.id }).from(categories).where(and(eq(categories.slug, 'kode'), isNull(categories.deletedAt)));
@@ -63,10 +68,17 @@ try {
         });
         result.added += 1;
       // Catatan yang pernah disimpan atau dihapus lewat admin tidak disentuh. Jam layar lama juga dijaga, karena Mac hanya mengingat sekitar seminggu.
-      } else if (!old.updatedBy && !old.deletedAt && old.excerpt !== excerpt && !(day.screenHours === null && old.excerpt.includes('Layar'))) {
+      } else if (!old.updatedBy && !old.deletedAt && old.excerpt !== excerpt && !(day.screen === null && old.excerpt.includes('Layar'))) {
         await tx.update(entries).set({ excerpt }).where(eq(entries.id, old.id));
         result.refreshed += 1;
       }
+    }
+    const { dailyHours } = schema;
+    if (graph.size > 0) {
+      await tx.insert(dailyHours).values([...graph].map(([date, day]) => ({ date, ...day }))).onConflictDoUpdate({
+        target: dailyHours.date,
+        set: { coding: sql`excluded.coding`, screen: sql`coalesce(excluded.screen, ${dailyHours.screen})`, updatedAt: new Date() },
+      });
     }
     return result;
   });
