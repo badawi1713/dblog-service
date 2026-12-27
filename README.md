@@ -78,7 +78,7 @@ Permintaan selain GET harus membawa `Origin` yang sama dengan `WEB_ORIGIN`.
 
 - 5 kali gagal dari satu jaringan mengunci jaringan itu 60 detik. Penguncian tidak berlaku untuk seluruh akun, karena orang lain bisa memakainya untuk mengunci pemilik akun.
 - Kode 2FA dibatasi 10 kali per 15 menit dari semua jaringan, dihitung setelah kata sandi benar.
-- Kata sandi minimal 12 karakter. Lupa kata sandi atau kehilangan aplikasi 2FA: jalankan lagi `admin:create` dengan email yang sama.
+- Kata sandi minimal 12 karakter, dan bisa diganti di `/admin/profil`. Lupa kata sandi atau kehilangan aplikasi 2FA: jalankan lagi `admin:create` dengan email yang sama.
 
 ## Produksi
 

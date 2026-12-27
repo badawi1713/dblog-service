@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { hash, verify as verifyHash } from 'argon2';
-import { and, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { verify as verifyTotp } from 'otplib';
 import { type AuditContext, AuditService } from '../audit/audit.service.js';
+import { DetailedException } from '../common/error.filter.js';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../database/database.module.js';
 import { loginAttempts, sessions, users } from '../database/schema.js';
@@ -74,6 +75,30 @@ export class AuthService {
   async logout(token: string, ctx: AuditContext) {
     await this.db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
     await this.audit.record(ctx, 'logout', { type: 'user', id: ctx.actorId });
+  }
+
+  /**
+   * Sesi saja tidak cukup: password lama dan kode 2FA diminta lagi, supaya orang yang memegang perangkatmu tidak bisa mengambil alih akun.
+   * Pesan galatnya sama untuk password dan kode yang salah, supaya tidak ketahuan mana yang benar.
+   */
+  async changePassword(userId: string, token: string, input: { current: string; next: string; code: string }, ctx: AuditContext) {
+    const key = sha256(`password:${userId}`);
+    if (await this.isLocked(key, MAX_ATTEMPTS, LOCKOUT_SECONDS)) throw new HttpException('locked', 429);
+    const user = await this.db.query.users.findFirst({ where: and(eq(users.id, userId), isNull(users.deletedAt)) });
+    if (!user || !(await verifyHash(user.passwordHash, input.current)) || !(await this.checkTotp(user, input.code))) {
+      await this.audit.record(ctx, 'password_change_failed', { type: 'user', id: userId });
+      throw new DetailedException(422, { current_password: ['Password lama atau kodenya nggak cocok. Kalau kodenya sudah dipakai, tunggu kode berikutnya.'] });
+    }
+    const passwordHash = await hash(input.next);
+    await this.db.transaction(async (tx) => {
+      // Hash lama ikut jadi syarat, jadi dua penggantian yang bersamaan tidak saling menimpa.
+      const changed = await tx.update(users).set({ passwordHash, updatedAt: sql`now()` })
+        .where(and(eq(users.id, userId), eq(users.passwordHash, user.passwordHash))).returning({ id: users.id });
+      if (changed.length === 0) throw new HttpException('changed', 409);
+      await tx.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, sha256(token))));
+      await tx.delete(loginAttempts).where(inArray(loginAttempts.key, [key, totpKey(userId)]));
+      await this.audit.record(ctx, 'password_changed', { type: 'user', id: userId }, {}, tx);
+    });
   }
 
   /** Satu UPDATE sekaligus memeriksa dan memperpanjang sesi, jadi tidak ada celah di antara keduanya. */
