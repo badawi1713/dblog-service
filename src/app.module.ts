@@ -3,11 +3,13 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
+import { BoardModule } from './board/board.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { DailyHoursModule } from './daily-hours/daily-hours.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
+import { EventsModule } from './events/events.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
 import { PortfolioModule } from './portfolio/portfolio.module.js';
@@ -25,6 +27,8 @@ import { WeatherModule } from './weather/weather.module.js';
     PortfolioModule,
     DailyHoursModule,
     WeatherModule,
+    EventsModule,
+    BoardModule,
   ],
   controllers: [HealthController],
   providers: [

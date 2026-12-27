@@ -92,6 +92,20 @@
       "when": 1798365514198,
       "tag": "0012_favorite",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798366388683,
+      "tag": "0013_mading",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798366389099,
+      "tag": "0014_official_holidays",
+      "breakpoints": true
     }
   ]
 }

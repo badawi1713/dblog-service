@@ -194,6 +194,60 @@ export const dailyHours = pgTable('daily_hours', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 }, (t) => [check('daily_hours_length_check', sql`cardinality(${t.coding}) = 24 and cardinality(${t.screen}) = 24`)]);
 
+export const EVENT_KINDS = ['libur', 'cuti', 'acara'] as const;
+export const eventKind = pgEnum('event_kind', EVENT_KINDS);
+
+/** Isi kalender Mading. Hari libur resmi dimasukkan lewat migrasi, lalu boleh diubah admin seperti acara lain. */
+export const events = pgTable('events', {
+  id: id(),
+  title: text().notNull(),
+  kind: eventKind().notNull(),
+  startsOn: date('starts_on', { mode: 'string' }).notNull(),
+  // Sama dengan starts_on kalau hanya sehari.
+  endsOn: date('ends_on', { mode: 'string' }).notNull(),
+  startTime: time('start_time'),
+  note: text().notNull().default(''),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  check('events_period_check', sql`${t.endsOn} >= ${t.startsOn}`),
+  index('events_period_index').on(t.startsOn, t.endsOn).where(sql`${t.deletedAt} is null`),
+]);
+
+export const NOTE_STATUSES = ['menunggu', 'tampil', 'ditolak'] as const;
+export const NOTE_COLORS = ['kuning', 'merah-muda', 'biru', 'hijau', 'ungu', 'persik'] as const;
+export const noteStatus = pgEnum('note_status', NOTE_STATUSES);
+
+/** Catatan tempel dari pengunjung. Baru tampil setelah disetujui admin. */
+export const boardNotes = pgTable('board_notes', {
+  id: id(),
+  name: text().notNull().default(''),
+  body: text().notNull(),
+  color: text().notNull(),
+  status: noteStatus().notNull().default('menunggu'),
+  /** Balasan admin, satu sampai tiga emoji. */
+  reply: text().notNull().default(''),
+  /** Hash kunci di cookie penulisnya. Kosong kalau ditulis admin. */
+  ownerHash: text('owner_hash'),
+  /** Hanya untuk admin. Dikosongkan setelah 90 hari, lihat BoardService. */
+  ip: text(),
+  network: text(),
+  postedOn: date('posted_on', { mode: 'string' }).notNull().default(sql`(now() at time zone 'Asia/Jakarta')::date`),
+  createdAt: at('created_at').notNull().defaultNow(),
+  // Hanya berubah saat isinya diedit. Review punya waktunya sendiri.
+  updatedAt: at('updated_at').notNull().defaultNow(),
+  reviewedAt: at('reviewed_at'),
+  reviewedBy: uuid('reviewed_by').references(() => users.id),
+  createdBy: uuid('created_by').references(() => users.id),
+  deletedAt: at('deleted_at'),
+}, (t) => [
+  check('board_notes_body_check', sql`char_length(${t.body}) between 1 and 255`),
+  // Satu catatan per jaringan per hari dijaga database, jadi dua kiriman serentak tetap hanya lolos satu. Yang sudah dihapus tetap dihitung.
+  uniqueIndex('board_notes_daily_unique').on(t.network, t.postedOn),
+  index('board_notes_status_index').on(t.status, t.createdAt),
+  index('board_notes_owner_index').on(t.ownerHash),
+]);
+
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
   actorId: uuid('actor_id').references(() => users.id),
