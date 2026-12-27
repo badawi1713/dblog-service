@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
@@ -15,6 +15,10 @@ import { isPublicProject } from '../portfolio/projects.service.js';
 export const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
 const MAX_WIDTH = 1600;
+/** Ukuran kecil untuk galeri dan layar HP. Daftarnya tetap, supaya orang luar tidak bisa meminta server membuat ukuran sembarangan. */
+export const VARIANT_WIDTHS = [480, 960] as const;
+// smartSubsample menjaga tepi garis berwarna tetap tajam, penting untuk gambar tangan.
+const WEBP = { quality: 82, smartSubsample: true, effort: 6 } as const;
 
 /** Memeriksa byte pertama, karena nama dan jenis berkas dari browser bisa dipalsukan. */
 function isSupportedImage(file: Buffer): boolean {
@@ -57,11 +61,12 @@ export class MediaService {
   }
 
   /** Gambar mengikuti privasi pemakainya: publik hanya kalau dipakai catatan publik, proyek publik, atau profil. */
-  async find(id: string) {
+  async find(id: string, width?: number) {
     const path = `/media/${id}`;
     const [row] = await this.db.select({
       path: media.path,
       mime: media.mime,
+      width: media.width,
       isPublic: sql<boolean>`exists (
         select 1 from ${entries}
         where ${isPublic} and (${entries.coverId} = ${id} or position(${path} in ${entries.bodyMd}) > 0)
@@ -73,7 +78,24 @@ export class MediaService {
       )`,
     }).from(media).where(and(eq(media.id, id), isNull(media.deletedAt)));
     if (!row) throw new NotFoundException();
-    return { ...row, path: this.pathOf(row.path) };
+    const file = this.pathOf(row.path);
+    return { ...row, path: width && width < row.width ? await this.variant(file, width) : file };
+  }
+
+  /** Dibuat saat pertama kali diminta lalu disimpan, jadi gambar lama ikut mendapat ukuran kecil. */
+  private async variant(original: string, width: number) {
+    const target = original.replace(/\.webp$/, `-${width}.webp`);
+    if (await access(target).then(() => true, () => false)) return target;
+    const draft = `${target}.${randomUUID()}.tmp`;
+    try {
+      await sharp(original).resize({ width }).webp(WEBP).toFile(draft);
+      await rename(draft, target);
+      return target;
+    } catch {
+      // Gambar asli tetap bisa dikirim walau ukuran kecilnya gagal dibuat.
+      await rm(draft, { force: true });
+      return original;
+    }
   }
 
   private async process(file: Buffer) {
@@ -84,7 +106,7 @@ export class MediaService {
       return await sharp(file, { limitInputPixels: MAX_PIXELS })
         .rotate()
         .resize({ width: MAX_WIDTH, withoutEnlargement: true })
-        .webp({ quality: 82 })
+        .webp(WEBP)
         .toBuffer({ resolveWithObject: true });
     } catch {
       throw invalid;

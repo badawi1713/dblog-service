@@ -35,6 +35,21 @@ describe('media', () => {
     expect(meta.exif).toBeUndefined();
   });
 
+  it('mengirim ukuran kecil yang diminta dengan privasi yang sama', async () => {
+    const { body } = await upload(await picture(1200, 600).png().toBuffer()).expect(201);
+    const { id, url } = body.data;
+    const size = async (query: string) => (await sharp((await request(app.getHttpServer()).get(url + query).set('Cookie', cookie).buffer().expect(200)).body).metadata()).width;
+    // Dua permintaan pertama bersamaan tidak boleh saling merusak berkas.
+    expect(await Promise.all([size('?w=480'), size('?w=480'), size('?w=960'), size('')])).toEqual([480, 480, 960, 1200]);
+    await request(app.getHttpServer()).get(`${url}?w=480`).expect(404);
+    await request(app.getHttpServer()).get(`${url}?w=481`).expect(422);
+    await publish({ cover_id: id });
+    await request(app.getHttpServer()).get(`${url}?w=480`).expect(200);
+    const small = (await upload(await picture(100, 50).png().toBuffer()).expect(201)).body.data;
+    const res = await request(app.getHttpServer()).get(`${small.url}?w=960`).set('Cookie', cookie).buffer().expect(200);
+    expect((await sharp(res.body).metadata()).width).toBe(100);
+  });
+
   it.each([
     ['teks bernama .jpg', Buffer.from('<script>alert(1)</script>')],
     ['SVG', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>')],
