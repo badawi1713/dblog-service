@@ -1,0 +1,2 @@
+-- SET EXPRESSION mengisi ulang kolom dan indeksnya. Cara bawaan drizzle-kit (hapus lalu buat kolom baru) ikut menghapus indeks pencarian.
+ALTER TABLE "entries" ALTER COLUMN "search" SET EXPRESSION AS (setweight(to_tsvector('indonesian', regexp_replace(normalize("entries"."title", NFKD), '[\u0300-\u036f]', '', 'g')), 'A') || setweight(to_tsvector('indonesian', regexp_replace(normalize("entries"."excerpt" || ' ' || "entries"."body_md", NFKD), '[\u0300-\u036f]', '', 'g')), 'B'));

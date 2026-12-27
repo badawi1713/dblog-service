@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
   boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
   text, timestamp, uniqueIndex, uuid,
@@ -10,6 +10,8 @@ export type Status = (typeof STATUSES)[number];
 export const entryStatus = pgEnum('entry_status', STATUSES);
 
 const tsvector = customType<{ data: string }>({ dataType: () => 'tsvector' });
+/** Memecah "é" menjadi "e" dan tanda aksennya, lalu membuang tandanya. Dipakai di kolom dan kata pencarian, supaya "pokemon" menemukan "Pokémon". */
+export const withoutAccents = (text: SQLWrapper): SQL => sql`regexp_replace(normalize(${text}, NFKD), '[\\u0300-\\u036f]', '', 'g')`;
 
 // uuidv7() bawaan PostgreSQL 18: urut berdasarkan waktu, jadi indeksnya tetap rapat.
 const id = () => uuid().primaryKey().default(sql`uuidv7()`);
@@ -95,7 +97,7 @@ export const entries = pgTable('entries', {
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.
-  search: tsvector().generatedAlwaysAs((): SQL => sql`setweight(to_tsvector('indonesian', ${entries.title}), 'A') || setweight(to_tsvector('indonesian', ${entries.excerpt} || ' ' || ${entries.bodyMd}), 'B')`),
+  search: tsvector().generatedAlwaysAs((): SQL => sql`setweight(to_tsvector('indonesian', ${withoutAccents(entries.title)}), 'A') || setweight(to_tsvector('indonesian', ${withoutAccents(sql`${entries.excerpt} || ' ' || ${entries.bodyMd}`)}), 'B')`),
   ...timestamps,
   ...actors,
 }, (t) => [

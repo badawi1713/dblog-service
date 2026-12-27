@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
 import { DB, type Database } from '../database/database.module.js';
-import { categories, entries, entryTags, media, type Status, tags } from '../database/schema.js';
+import { categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
 import { toSlug } from './slug.js';
 
@@ -61,7 +61,7 @@ export class EntriesRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
 
   async list(filter: ListFilter) {
-    const query = filter.search ? sql`websearch_to_tsquery('indonesian', ${filter.search})` : null;
+    const query = filter.search ? sql`websearch_to_tsquery('indonesian', ${withoutAccents(sql`${filter.search}::text`)})` : null;
     const where = and(
       filter.status === 'publik' ? isPublic : notDeleted,
       filter.status ? eq(entries.status, filter.status) : undefined,

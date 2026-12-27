@@ -119,6 +119,16 @@ describe('entries', () => {
     expect(await publicSlugs('?tag=kardio')).toEqual(['berlari-pagi']);
     expect(await publicSlugs('?month=2026-11')).toEqual(['berlari-pagi']);
     expect(await publicSlugs(`?search=${encodeURIComponent(`"' or | & !:*`)}`)).toEqual([]);
+  });
+
+  it('menemukan kata beraksen dengan atau tanpa aksen', async () => {
+    await create({ title: 'Main Pokémon', status: 'publik' });
+    for (const word of ['pokemon', 'Pokémon', 'POKEMON', 'Poke\u0301mon']) expect(await publicSlugs(`?search=${encodeURIComponent(word)}`)).toEqual(['main-pokemon']);
+  });
+
+  it('menghitung catatan per bulan dan per tag', async () => {
+    await create({ title: 'Berlari pagi', status: 'publik', entry_date: '2026-11-30', tags: ['Kardio'] });
+    await create({ title: 'Menggambar Pikachu', status: 'publik', entry_date: '2026-12-01', tags: ['Sketsa', 'sketsa'] });
     expect((await api('get', '/archive-months')).body.data).toEqual([{ month: '2026-12', count: 1 }, { month: '2026-11', count: 1 }]);
     expect((await api('get', '/tags')).body.data).toHaveLength(2);
   });
