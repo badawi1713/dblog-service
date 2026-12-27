@@ -7,6 +7,7 @@ import { ErrorFilter } from './common/error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
 import { HealthController } from './health/health.controller.js';
+import { MediaModule } from './media/media.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { HealthController } from './health/health.controller.js';
     DatabaseModule,
     AuthModule,
     EntriesModule,
+    MediaModule,
   ],
   controllers: [HealthController],
   providers: [
