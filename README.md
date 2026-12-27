@@ -57,7 +57,7 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | GET | `/profile`, `/experiences` | publik |
 | GET | `/projects`, `/projects/:slug` | publik |
 | GET | `/tags`, `/archive-months`, `/categories` | publik |
-| GET | `/daily-hours` | publik, menit ngoding dan layar per jam, 7 hari terakhir |
+| GET | `/daily-hours?month=YYYY-MM` | publik, menit ngoding dan layar per jam untuk tiap hari di bulan itu |
 | GET | `/weather` | publik, cuaca Sukodono dari Open-Meteo, disimpan 15 menit, null kalau sumbernya mati |
 | GET | `/media/:id` | publik kalau dipakai catatan atau proyek publik, atau profil |
 | POST | `/auth/login`, `/auth/logout` | login 10 kali per menit per IP |

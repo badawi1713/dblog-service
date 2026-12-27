@@ -10,16 +10,18 @@ let app: NestExpressApplication;
 beforeAll(async () => { app = await createApp(); await resetDatabase(app); });
 afterAll(() => app.close());
 
-it('mengirim tujuh hari terakhir, tanpa hari yang catatannya disembunyikan', async () => {
+it('mengirim jam satu bulan, tanpa hari yang catatannya disembunyikan', async () => {
   const db = app.get<Database>(DB);
   const full = (minutes: number) => sql`array_fill(${minutes}::smallint, array[24])`;
-  const today = sql`(now() at time zone 'Asia/Jakarta')::date`;
-  await db.execute(sql`insert into daily_hours (date, coding, screen) values (${today}, ${full(4)}, ${full(5)}), (${today} - 1, ${full(2)}, null), (${today} - 2, ${full(1)}, ${full(1)}), (${today} - 7, ${full(1)}, ${full(1)})`);
+  await db.execute(sql`insert into daily_hours (date, coding, screen) values ('2026-01-31', ${full(9)}, null), ('2026-02-01', ${full(4)}, ${full(5)}), ('2026-02-14', ${full(1)}, ${full(1)}), ('2026-02-28', ${full(2)}, null), ('2026-03-01', ${full(9)}, null)`);
   await db.execute(sql`insert into entries (title, slug, category_id, entry_date, status)
-    select 'Ngoding', 'ngoding-' || to_char(${today} - 2, 'YYYY-MM-DD'), id, ${today} - 2, 'privat' from categories where slug = 'kode'`);
-  const { body } = await request(app.getHttpServer()).get('/api/v1/daily-hours').expect(200);
-  expect(body.data).toHaveLength(7);
-  expect(body.data.map((day: { coding: number[] | null }) => day.coding?.[0] ?? null)).toEqual([null, null, null, null, null, 2, 4]);
-  expect(body.data[6].screen).toEqual(Array.from({ length: 24 }, () => 5));
-  expect(body.data[5].screen).toBeNull();
+    select 'Ngoding', 'ngoding-2026-02-14', id, '2026-02-14', 'privat' from categories where slug = 'kode'`);
+  const { body } = await request(app.getHttpServer()).get('/api/v1/daily-hours?month=2026-02').expect(200);
+  expect(body.data.map((day: { date: string }) => day.date)).toEqual(['2026-02-01', '2026-02-28']);
+  expect(body.data[0].screen).toEqual(Array.from({ length: 24 }, () => 5));
+  expect(body.data[1].screen).toBeNull();
+});
+
+it('menolak bulan yang kosong atau salah bentuk', async () => {
+  for (const query of ['', '?month=2026-13', '?month=2026-02-01']) await request(app.getHttpServer()).get(`/api/v1/daily-hours${query}`).expect(422);
 });
