@@ -1,0 +1,126 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { and, count, desc, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
+import type { Executor } from '../audit/audit.service.js';
+import { DB, type Database } from '../database/database.module.js';
+import { type Category, entries, entryTags, media, type Status, tags } from '../database/schema.js';
+import { slugify } from './slug.js';
+
+export interface ListFilter {
+  page: number;
+  per_page: number;
+  status?: Status | undefined;
+  category?: Category | undefined;
+  tag?: string | undefined;
+  month?: string | undefined;
+  search?: string | undefined;
+}
+
+/*
+ * Tag diambil lewat subquery json_agg, bukan JOIN biasa. JOIN akan menggandakan baris catatan
+ * sebanyak tag-nya, sehingga LIMIT menghitung baris yang salah.
+ */
+const tagList = sql<{ name: string; slug: string }[]>`(
+  select coalesce(json_agg(json_build_object('name', t.name, 'slug', t.slug) order by t.name), '[]'::json)
+  from entry_tag et join tags t on t.id = et.tag_id
+  where et.entry_id = ${sql.raw('"entries"."id"')}
+)`;
+
+const summary = {
+  id: entries.id,
+  number: entries.number,
+  title: entries.title,
+  slug: entries.slug,
+  excerpt: entries.excerpt,
+  category: entries.category,
+  status: entries.status,
+  entry_date: entries.entryDate,
+  published_at: entries.publishedAt,
+  updated_at: entries.updatedAt,
+  tags: tagList.as('tag_list'),
+  cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
+};
+const detail = { ...summary, body_md: entries.bodyMd };
+
+const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
+const notDeleted = isNull(entries.deletedAt);
+/** Satu-satunya definisi "boleh dilihat publik". Semua jalur publik memakai syarat ini. */
+export const isPublic = and(eq(entries.status, 'publik'), notDeleted)!;
+
+@Injectable()
+export class EntriesRepository {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  async list(filter: ListFilter) {
+    const query = filter.search ? sql`websearch_to_tsquery('indonesian', ${filter.search})` : null;
+    const where = and(
+      filter.status === 'publik' ? isPublic : notDeleted,
+      filter.status ? eq(entries.status, filter.status) : undefined,
+      filter.category ? eq(entries.category, filter.category) : undefined,
+      // EXISTS berhenti di tag pertama yang cocok dan tidak menggandakan baris.
+      filter.tag ? sql`exists (select 1 from entry_tag et join tags t on t.id = et.tag_id where et.entry_id = ${entries.id} and t.slug = ${filter.tag})` : undefined,
+      // Rentang tanggal bisa memakai indeks, sedangkan to_char(entry_date) = ... tidak bisa.
+      filter.month ? sql`${entries.entryDate} >= ${`${filter.month}-01`}::date and ${entries.entryDate} < ${`${filter.month}-01`}::date + interval '1 month'` : undefined,
+      query ? sql`${entries.search} @@ ${query}` : undefined,
+    );
+    const order: SQL[] = [desc(entries.entryDate), desc(entries.number)];
+    if (query) order.unshift(sql`ts_rank(${entries.search}, ${query}) desc`);
+
+    const [rows, [total]] = await Promise.all([
+      this.db.select(summary).from(entries).leftJoin(media, liveCover).where(where)
+        .orderBy(...order).limit(filter.per_page).offset((filter.page - 1) * filter.per_page),
+      this.db.select({ value: count() }).from(entries).where(where),
+    ]);
+    return { rows, total: total!.value };
+  }
+
+  async findPublicBySlug(slug: string) {
+    const [row] = await this.db.select(detail).from(entries).leftJoin(media, liveCover)
+      .where(and(isPublic, eq(entries.slug, slug)));
+    return row ?? null;
+  }
+
+  async findById(id: string, tx: Executor = this.db) {
+    const [row] = await tx.select(detail).from(entries).leftJoin(media, liveCover)
+      .where(and(notDeleted, eq(entries.id, id)));
+    return row ?? null;
+  }
+
+  /** GROUP BY menghitung catatan publik per tag. Tag yang hanya dipakai catatan privat tidak muncul. */
+  publicTags() {
+    return this.db.select({ name: tags.name, slug: tags.slug, count: count() })
+      .from(tags)
+      .innerJoin(entryTags, eq(entryTags.tagId, tags.id))
+      .innerJoin(entries, and(eq(entries.id, entryTags.entryId), isPublic))
+      .groupBy(tags.id)
+      .orderBy(desc(count()), tags.name)
+      .limit(100);
+  }
+
+  publicMonths() {
+    const month = sql<string>`to_char(${entries.entryDate}, 'YYYY-MM')`;
+    return this.db.select({ month, count: count() }).from(entries).where(isPublic)
+      .groupBy(month).orderBy(desc(month)).limit(600);
+  }
+
+  async takenSlugs(base: string, exceptId: string | null, tx: Executor): Promise<Set<string>> {
+    // Kunci ini membuat dua penyimpanan serentak bergantian memilih slug. Lepas sendiri di akhir transaksi.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('entries.slug'))`);
+    const rows = await tx.select({ slug: entries.slug }).from(entries).where(and(
+      notDeleted,
+      or(eq(entries.slug, base), sql`${entries.slug} ~ ${`^${base}-[0-9]+$`}`),
+      exceptId ? sql`${entries.id} <> ${exceptId}` : undefined,
+    ));
+    return new Set(rows.map((row) => row.slug));
+  }
+
+  async setTags(entryId: string, names: string[], tx: Executor) {
+    await tx.delete(entryTags).where(eq(entryTags.entryId, entryId));
+    const bySlug = new Map(names.map((name) => [slugify(name), name]));
+    if (bySlug.size === 0) return;
+    // DO UPDATE yang tidak mengubah apa pun diperlukan, karena DO NOTHING tidak mengembalikan id tag lama.
+    const rows = await tx.insert(tags).values([...bySlug].map(([slug, name]) => ({ slug, name })))
+      .onConflictDoUpdate({ target: tags.slug, set: { slug: sql`excluded.slug` } })
+      .returning({ id: tags.id });
+    await tx.insert(entryTags).values(rows.map((tag) => ({ entryId, tagId: tag.id })));
+  }
+}

@@ -1,0 +1,130 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { sql } from 'drizzle-orm';
+import request from 'supertest';
+import { DB, type Database } from '../src/database/database.module.js';
+import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
+import { createApp } from './create-app.js';
+
+describe('entries', () => {
+  let app: NestExpressApplication;
+  let cookie: string;
+
+  beforeEach(async () => {
+    app = await createApp();
+    await resetDatabase(app);
+    cookie = await loginAsAdmin(app);
+  });
+  afterEach(() => app.close());
+
+  const api = (method: 'get' | 'post' | 'patch' | 'delete', path: string) =>
+    request(app.getHttpServer())[method](`/api/v1${path}`);
+  const admin = (method: 'get' | 'post' | 'patch' | 'delete', path: string) =>
+    api(method, `/admin/entries${path}`).set('Cookie', cookie).set('Origin', ORIGIN);
+  const create = async (body: object = {}) => {
+    const res = await admin('post', '').send({ title: 'Leg day', category: 'gym', entry_date: '2026-12-27', ...body }).expect(201);
+    return res.body.data;
+  };
+  const publicSlugs = async (query = '') => (await api('get', `/entries${query}`).expect(200)).body.data.map((e: { slug: string }) => e.slug);
+
+  it('membuat catatan sebagai privat kalau status tidak disebut', async () => {
+    expect(await create()).toMatchObject({ status: 'privat', number: 1, published_at: null, slug: 'leg-day' });
+  });
+
+  it.each(['draft', 'privat'])('menyembunyikan catatan %s dari semua jalur publik', async (status) => {
+    await create({ title: 'Rahasia berat badan', status, tags: ['rahasia'] });
+    await api('get', '/entries/rahasia-berat-badan').expect(404);
+    expect(await publicSlugs()).toEqual([]);
+    expect(await publicSlugs('?search=rahasia')).toEqual([]);
+    expect(await publicSlugs('?tag=rahasia')).toEqual([]);
+    expect((await api('get', '/tags')).body.data).toEqual([]);
+    expect((await api('get', '/archive-months')).body.data).toEqual([]);
+  });
+
+  it('langsung menarik catatan dari publik saat status diubah ke privat', async () => {
+    const entry = await create({ status: 'publik', tags: ['kaki'] });
+    await api('get', '/entries/leg-day').expect(200);
+    await admin('patch', `/${entry.id}`).send({ status: 'privat', updated_at: entry.updated_at }).expect(200);
+    await api('get', '/entries/leg-day').expect(404);
+    expect(await publicSlugs()).toEqual([]);
+    expect((await api('get', '/tags')).body.data).toEqual([]);
+  });
+
+  it('menolak semua endpoint admin tanpa sesi', async () => {
+    const id = '0190c3e2-7b1a-7c4e-9a51-3f2d8e6b1a00';
+    for (const [method, path] of [['get', ''], ['get', `/${id}`], ['post', ''], ['patch', `/${id}`], ['delete', `/${id}`]] as const) {
+      await api(method, `/admin/entries${path}`).set('Origin', ORIGIN).expect(401);
+    }
+  });
+
+  it('memberi slug dan nomor berbeda untuk judul sama yang disimpan bersamaan', async () => {
+    const made = await Promise.all([create(), create(), create()]);
+    expect(made.map((e) => e.slug).toSorted((a, b) => a.localeCompare(b))).toEqual(['leg-day', 'leg-day-2', 'leg-day-3']);
+    expect(new Set(made.map((e) => e.number)).size).toBe(3);
+  });
+
+  it('memberi slug sah untuk judul emoji', async () => {
+    expect((await create({ title: '🔥' })).slug).toBe('catatan');
+  });
+
+  it('mempertahankan slug yang sudah terbit saat judul diganti', async () => {
+    const entry = await create({ status: 'publik' });
+    const res = await admin('patch', `/${entry.id}`).send({ title: 'Judul baru', updated_at: entry.updated_at }).expect(200);
+    expect(res.body.data).toMatchObject({ title: 'Judul baru', slug: 'leg-day', published_at: entry.published_at });
+  });
+
+  it('memberi 409 saat catatan sudah berubah sejak dibuka', async () => {
+    const entry = await create();
+    await admin('patch', `/${entry.id}`).send({ excerpt: 'a', updated_at: entry.updated_at }).expect(200);
+    await admin('patch', `/${entry.id}`).send({ excerpt: 'b', updated_at: entry.updated_at }).expect(409);
+  });
+
+  it('memberi 422 untuk slug yang bentrok dan isian yang salah', async () => {
+    await create({ slug: 'dipakai' });
+    const taken = await admin('post', '').send({ title: 'x', category: 'gym', entry_date: '2026-12-27', slug: 'dipakai' }).expect(422);
+    expect(taken.body.error.details.slug).toBeDefined();
+    const bad = await admin('post', '').send({ title: ' ', category: 'lain', entry_date: '2026-02-30' }).expect(422);
+    expect(Object.keys(bad.body.error.details)).toEqual(['title', 'category', 'entry_date']);
+    await admin('get', '/bukan-uuid').expect(422);
+  });
+
+  it('menghapus dari semua jalur dan membebaskan slug', async () => {
+    const entry = await create({ status: 'publik' });
+    await admin('delete', `/${entry.id}`).expect(204);
+    await admin('get', `/${entry.id}`).expect(404);
+    await admin('delete', `/${entry.id}`).expect(404);
+    expect(await publicSlugs()).toEqual([]);
+    expect((await create()).slug).toBe('leg-day');
+  });
+
+  it('mencari, menyaring, dan mengurutkan catatan publik', async () => {
+    await create({ title: 'Berlari pagi', status: 'publik', entry_date: '2026-11-30', tags: ['Kardio'] });
+    await create({ title: 'Menggambar Pikachu', category: 'gambar', status: 'publik', entry_date: '2026-12-01', body_md: 'latihan lari garis', tags: ['Sketsa', 'sketsa'] });
+    expect(await publicSlugs()).toEqual(['menggambar-pikachu', 'berlari-pagi']);
+    expect(await publicSlugs('?search=lari')).toEqual(['berlari-pagi', 'menggambar-pikachu']);
+    expect(await publicSlugs('?category=gambar')).toEqual(['menggambar-pikachu']);
+    expect(await publicSlugs('?tag=kardio')).toEqual(['berlari-pagi']);
+    expect(await publicSlugs('?month=2026-11')).toEqual(['berlari-pagi']);
+    expect(await publicSlugs(`?search=${encodeURIComponent(`"' or | & !:*`)}`)).toEqual([]);
+    expect((await api('get', '/archive-months')).body.data).toEqual([{ month: '2026-12', count: 1 }, { month: '2026-11', count: 1 }]);
+    expect((await api('get', '/tags')).body.data).toHaveLength(2);
+  });
+
+  it('membagi halaman tanpa menggandakan catatan yang punya banyak tag', async () => {
+    for (let i = 0; i < 3; i += 1) await create({ title: `Log ${i}`, status: 'publik', tags: ['a', 'b', 'c'] });
+    const first = await api('get', '/entries?per_page=2').expect(200);
+    expect(first.body.data).toHaveLength(2);
+    expect(first.body.meta).toEqual({ current_page: 1, per_page: 2, total: 3, last_page: 2 });
+    expect(await publicSlugs('?per_page=2&page=2')).toEqual(['log-0']);
+    await api('get', '/entries?per_page=101').expect(422);
+  });
+
+  it('mencatat audit tanpa menyalin isi catatan', async () => {
+    const entry = await create({ body_md: 'isi pribadi' });
+    await admin('patch', `/${entry.id}`).send({ status: 'publik', body_md: 'lebih pribadi', updated_at: entry.updated_at }).expect(200);
+    const { rows } = await app.get<Database>(DB).execute(sql`select action, old_values, new_values from audit_logs where auditable_type = 'entry' order by id`);
+    expect(rows).toEqual([
+      { action: 'created', old_values: null, new_values: { title: 'Leg day', status: 'privat' } },
+      { action: 'updated', old_values: { status: 'privat' }, new_values: { status: 'publik' } },
+    ]);
+  });
+});

@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { DatabaseModule } from './database/database.module.js';
+import { EntriesModule } from './entries/entries.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Module({
@@ -12,6 +13,7 @@ import { HealthController } from './health/health.controller.js';
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: 120 }] }),
     DatabaseModule,
     AuthModule,
+    EntriesModule,
   ],
   controllers: [HealthController],
   providers: [
