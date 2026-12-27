@@ -151,4 +151,14 @@ describe('entries', () => {
       { action: 'updated', old_values: { status: 'privat' }, new_values: { status: 'publik' } },
     ]);
   });
+
+  it('menyimpan jam yang opsional, dan menolak jam yang salah', async () => {
+    const plain = await create({ title: 'Tanpa jam' });
+    expect(plain.entry_time).toBeNull();
+    const entry = await create({ title: 'Pakai jam', entry_time: '15:28' });
+    expect(entry.entry_time).toBe('15:28');
+    await admin('post', '').send({ title: 'x', category: 'gym', entry_date: '2026-12-27', entry_time: '25:00' }).expect(422);
+    const cleared = await admin('patch', `/${entry.id}`).send({ entry_time: null, updated_at: entry.updated_at }).expect(200);
+    expect(cleared.body.data.entry_time).toBeNull();
+  });
 });

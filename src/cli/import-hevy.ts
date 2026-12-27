@@ -23,17 +23,24 @@ try {
     // Catatan yang sudah dihapus ikut dihitung, supaya tidak muncul lagi saat impor berikutnya.
     const known = new Set((await tx.select({ slug: entries.slug }).from(entries)).map((row) => row.slug));
     const fresh = workouts.filter(({ slug }) => !known.has(slug) && known.add(slug));
-    if (fresh.length === 0) return 0;
+    // Impor lama belum menyimpan jam. Hanya yang kosong diisi, supaya jam yang diubah di admin tidak tertimpa.
+    let timed = 0;
+    for (const { slug, time } of workouts) {
+      const rows = await tx.update(entries).set({ entryTime: time })
+        .where(and(eq(entries.slug, slug), eq(entries.categoryId, gym.id), isNull(entries.entryTime), isNull(entries.deletedAt))).returning({ id: entries.id });
+      timed += rows.length;
+    }
+    if (fresh.length === 0) return { fresh: 0, timed };
     await tx.insert(tags).values({ name: 'Hevy', slug: 'hevy' }).onConflictDoNothing();
     const [tag] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.slug, 'hevy'));
     // Satu per satu, supaya nomor catatan mengikuti urutan tanggal.
-    for (const { slug, title, date, excerpt, body } of fresh) {
-      const [entry] = await tx.insert(entries).values({ slug, title: title.slice(0, 200), excerpt, bodyMd: body, categoryId: gym.id, status: 'privat', entryDate: date }).returning({ id: entries.id });
+    for (const { slug, title, date, time, excerpt, body } of fresh) {
+      const [entry] = await tx.insert(entries).values({ slug, title: title.slice(0, 200), excerpt, bodyMd: body, categoryId: gym.id, status: 'privat', entryDate: date, entryTime: time }).returning({ id: entries.id });
       await tx.insert(entryTags).values({ entryId: entry!.id, tagId: tag!.id });
     }
-    return fresh.length;
+    return { fresh: fresh.length, timed };
   });
-  console.log(`${added} catatan baru, ${workouts.length - added} sudah ada.`);
+  console.log(`${added.fresh} catatan baru, ${workouts.length - added.fresh} sudah ada, ${added.timed} dilengkapi jamnya.`);
 } catch (error) {
   // Galat database bisa memuat isi baris, jadi yang ditulis hanya pesan singkatnya.
   console.error(error instanceof Error && !('query' in error) ? error.message : 'Gagal menyimpan ke database.');

@@ -36,6 +36,7 @@ const summary = {
   category: { slug: categories.slug, name: categories.name, icon: categories.icon, color: categories.color },
   status: entries.status,
   entry_date: entries.entryDate,
+  entry_time: sql<string | null>`to_char(${entries.entryTime}, 'HH24:MI')`,
   published_at: entries.publishedAt,
   updated_at: entries.updatedAt,
   tags: tagList.as('tag_list'),

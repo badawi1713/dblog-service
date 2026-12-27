@@ -1,7 +1,7 @@
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
   boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey,
-  text, timestamp, uniqueIndex, uuid,
+  text, time, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
 export const STATUSES = ['draft', 'privat', 'publik'] as const;
@@ -94,6 +94,8 @@ export const entries = pgTable('entries', {
   categoryId: uuid('category_id').notNull().references(() => categories.id),
   status: entryStatus().notNull().default('privat'),
   entryDate: date('entry_date', { mode: 'string' }).notNull(),
+  // Jam setempat, boleh kosong karena tidak semua catatan punya jam.
+  entryTime: time('entry_time', { precision: 0 }),
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.

@@ -1,6 +1,6 @@
 import { toSlug } from './slug.js';
 
-export interface HevyEntry { slug: string; title: string; date: string; excerpt: string; body: string }
+export interface HevyEntry { slug: string; title: string; date: string; time: string; excerpt: string; body: string }
 
 const COLUMNS = ['title', 'start_time', 'end_time', 'exercise_title', 'set_type', 'weight_kg', 'reps', 'distance_km', 'duration_seconds'] as const;
 type Row = Record<(typeof COLUMNS)[number], string>;
@@ -76,6 +76,7 @@ export function readHevyCsv(text: string): HevyEntry[] {
         slug: toSlug(`gym-${start.date}-${title}`),
         title,
         date: start.date,
+        time: new Date(start.time).toISOString().slice(11, 16),
         excerpt: `${exercises.size} latihan, ${rows.length} set, ${Math.round((end.time - start.time) / 60_000)} menit.`,
         body: ['## Latihan', '', ...[...exercises].map(([name, groups]) => `- **${escapeMarkdown(name)}:** ${groups.map((g) => `${g.count} ${g.text}`).join('; ')}`)].join('\n'),
       };

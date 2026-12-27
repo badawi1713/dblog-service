@@ -1,0 +1,1 @@
+ALTER TABLE "entries" ADD COLUMN "entry_time" time(0);

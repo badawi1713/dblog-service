@@ -14,8 +14,8 @@ describe('readHevyCsv', () => {
       set('Day 1', '10 Mar 2026, 22:39', '10 Mar 2026, 23:12', 'Plank', 'normal', '', '', '60'),
     ].join('\n'));
     expect(entries).toEqual([
-      { slug: 'gym-2026-03-10-day-1', title: 'Day 1', date: '2026-03-10', excerpt: '1 latihan, 1 set, 33 menit.', body: '## Latihan\n\n- **Plank:** 1 set, 60 detik' },
-      { slug: 'gym-2026-12-06-back-day', title: 'Back Day', date: '2026-12-06', excerpt: '2 latihan, 3 set, 83 menit.',
+      { slug: 'gym-2026-03-10-day-1', title: 'Day 1', date: '2026-03-10', time: '22:39', excerpt: '1 latihan, 1 set, 33 menit.', body: '## Latihan\n\n- **Plank:** 1 set, 60 detik' },
+      { slug: 'gym-2026-12-06-back-day', title: 'Back Day', date: '2026-12-06', time: '23:29', excerpt: '2 latihan, 3 set, 83 menit.',
         body: '## Latihan\n\n- **Pull Up (Assisted):** 2 set, 12 repetisi, bantuan 75 kg\n- **Goblet Squat:** 1 set pemanasan, 10 repetisi, 12,5 kg' },
     ]);
   });
