@@ -96,6 +96,8 @@ export const entries = pgTable('entries', {
   entryDate: date('entry_date', { mode: 'string' }).notNull(),
   // Jam setempat, boleh kosong karena tidak semua catatan punya jam.
   entryTime: time('entry_time', { precision: 0 }),
+  // Perkiraan kalori yang terbakar, dalam kkal.
+  calories: integer(),
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.

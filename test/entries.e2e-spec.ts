@@ -161,4 +161,15 @@ describe('entries', () => {
     const cleared = await admin('patch', `/${entry.id}`).send({ entry_time: null, updated_at: entry.updated_at }).expect(200);
     expect(cleared.body.data.entry_time).toBeNull();
   });
+
+  it('menyimpan kalori yang opsional, dan menolak angka yang salah', async () => {
+    expect((await create({ title: 'Tanpa kalori' })).calories).toBeNull();
+    const entry = await create({ title: 'Pakai kalori', calories: 210 });
+    expect(entry.calories).toBe(210);
+    for (const calories of [0, -5, 1.5, 10_001, '210']) {
+      await admin('post', '').send({ title: 'x', category: 'gym', entry_date: '2026-12-27', calories }).expect(422);
+    }
+    const cleared = await admin('patch', `/${entry.id}`).send({ calories: null, updated_at: entry.updated_at }).expect(200);
+    expect(cleared.body.data.calories).toBeNull();
+  });
 });

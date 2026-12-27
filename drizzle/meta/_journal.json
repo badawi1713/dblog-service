@@ -57,6 +57,13 @@
       "when": 1798355644145,
       "tag": "0007_pokemon_icon",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798356380657,
+      "tag": "0008_calories",
+      "breakpoints": true
     }
   ]
 }

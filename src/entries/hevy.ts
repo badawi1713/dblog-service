@@ -1,11 +1,17 @@
 import { toSlug } from './slug.js';
 
-export interface HevyEntry { slug: string; title: string; date: string; time: string; excerpt: string; body: string }
+export interface HevyEntry { slug: string; title: string; date: string; time: string; minutes: number; excerpt: string; body: string }
 
 const COLUMNS = ['title', 'start_time', 'end_time', 'exercise_title', 'set_type', 'weight_kg', 'reps', 'distance_km', 'duration_seconds'] as const;
 type Row = Record<(typeof COLUMNS)[number], string>;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SET_TYPES: Record<string, string> = { warmup: ' pemanasan', dropset: ' dropset', failure: ' sampai gagal' };
+
+/** Latihan beban intensitas biasa, dari Compendium of Physical Activities. */
+const LIFTING_MET = 3.5;
+
+/** Perkiraan kasar: MET x berat badan x jam. Dibulatkan ke puluhan, supaya tidak terlihat lebih teliti dari kenyataannya. */
+export const estimateCalories = (minutes: number, bodyWeightKg: number) => Math.round((LIFTING_MET * bodyWeightKg * minutes) / 60 / 10) * 10 || null;
 
 /** Pembaca CSV kecil: tanda kutip, koma, dan baris baru di dalam kutip. */
 function parseCsv(text: string): string[][] {
@@ -72,12 +78,14 @@ export function readHevyCsv(text: string): HevyEntry[] {
         exercises.set(row.exercise_title, groups);
       }
       const title = rows[0]!.title || 'Latihan';
+      const minutes = Math.round((end.time - start.time) / 60_000);
       return {
         slug: toSlug(`gym-${start.date}-${title}`),
         title,
         date: start.date,
         time: new Date(start.time).toISOString().slice(11, 16),
-        excerpt: `${exercises.size} latihan, ${rows.length} set, ${Math.round((end.time - start.time) / 60_000)} menit.`,
+        minutes,
+        excerpt: `${exercises.size} latihan, ${rows.length} set, ${minutes} menit.`,
         body: ['## Latihan', '', ...[...exercises].map(([name, groups]) => `- **${escapeMarkdown(name)}:** ${groups.map((g) => `${g.count} ${g.text}`).join('; ')}`)].join('\n'),
       };
     });

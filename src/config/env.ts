@@ -6,6 +6,8 @@ const envSchema = z.object({
   DATABASE_URL: z.url(),
   WEB_ORIGIN: z.url(),
   TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'harus 64 karakter hex'),
+  /** Hanya dipakai impor Hevy untuk memperkirakan kalori. Tidak pernah dikirim ke website. */
+  BODY_WEIGHT_KG: z.preprocess((value) => value || undefined, z.coerce.number().min(20).max(400).optional()),
   MEDIA_DIR: z.string().min(1).default('./storage/media'),
 });
 

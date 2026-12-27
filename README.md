@@ -39,7 +39,7 @@ Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
 
 ## Memasukkan latihan dari Hevy
 
-Ekspor data dari aplikasi Hevy, lalu jalankan `pnpm hevy:import <workouts.csv>`. Setiap latihan menjadi catatan gym berstatus privat. Perintah ini boleh diulang dengan ekspor yang lebih baru: latihan yang sudah ada dilewati, jadi catatan yang sudah diedit tidak berubah. Pengecualiannya jam yang masih kosong, yang diisi dari jam mulai latihan. Foto tidak ada di dalam CSV, tambahkan lewat admin.
+Ekspor data dari aplikasi Hevy, lalu jalankan `pnpm hevy:import <workouts.csv>`. Setiap latihan menjadi catatan gym berstatus privat. Perintah ini boleh diulang dengan ekspor yang lebih baru: latihan yang sudah ada dilewati, jadi catatan yang sudah diedit tidak berubah. Pengecualiannya jam dan kalori yang masih kosong. Kalori diperkirakan dari durasi dan `BODY_WEIGHT_KG` di `.env` (3,5 MET x kg x jam). Foto tidak ada di dalam CSV, tambahkan lewat admin.
 
 ## Alamat API
 

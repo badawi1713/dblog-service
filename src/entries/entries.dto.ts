@@ -32,6 +32,7 @@ const fields = {
   status: z.enum(STATUSES, 'Pilih statusnya dulu.'),
   entry_date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.'),
   entry_time: z.iso.time({ precision: -1, error: 'Tulis jam sebagai JJ:MM.' }).nullable(),
+  calories: z.number('Tulis kalori sebagai angka.').int('Tulis kalori tanpa koma.').min(1, 'Kalorinya minimal 1.').max(10_000, 'Kalorinya maksimal 10.000.').nullable(),
   tags: z.array(z.string().trim().min(1).max(40).refine((name) => toSlug(name) !== '', 'Tag harus ada huruf Latin atau angkanya.')).max(10, 'Maksimal 10 tag.'),
   cover_id: z.uuid().nullable(),
 };
@@ -44,6 +45,7 @@ export const createEntrySchema = z.strictObject({
   status: fields.status.default('privat'),
   tags: fields.tags.default([]),
   entry_time: fields.entry_time.default(null),
+  calories: fields.calories.default(null),
   cover_id: fields.cover_id.default(null),
   slug: slug.optional(),
 });

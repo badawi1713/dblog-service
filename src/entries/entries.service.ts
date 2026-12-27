@@ -9,7 +9,7 @@ import type { AdminListQuery, CreateEntry, PublicListQuery, UpdateEntry } from '
 import { EntriesRepository, type ListFilter } from './entries.repository.js';
 import { nextFreeSlug, slugify } from './slug.js';
 
-const AUDITED = ['title', 'slug', 'category', 'status', 'entry_date', 'entry_time'] as const;
+const AUDITED = ['title', 'slug', 'category', 'status', 'entry_date', 'entry_time', 'calories'] as const;
 
 @Injectable()
 export class EntriesService {
@@ -47,6 +47,7 @@ export class EntriesService {
         status: input.status,
         entryDate: input.entry_date,
         entryTime: input.entry_time,
+        calories: input.calories,
         publishedAt: input.status === 'publik' ? new Date() : null,
         coverId: input.cover_id,
         createdBy: ctx.actorId,
@@ -81,6 +82,7 @@ export class EntriesService {
         status: input.status,
         entryDate: input.entry_date,
         entryTime: input.entry_time,
+        calories: input.calories,
         coverId: input.cover_id,
         publishedAt: input.status === 'publik' && !before.published_at ? new Date() : undefined,
         updatedBy: ctx.actorId,
