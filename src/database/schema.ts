@@ -226,7 +226,7 @@ export const boardNotes = pgTable('board_notes', {
   color: text().notNull(),
   status: noteStatus().notNull().default('menunggu'),
   imageId: uuid('image_id').references(() => media.id),
-  /** Balasan admin, satu sampai tiga emoji. */
+  /** Balasan admin, teks atau emoji sampai 15 karakter. */
   reply: text().notNull().default(''),
   /** Hash kunci di cookie penulisnya. Kosong kalau ditulis admin. */
   ownerHash: text('owner_hash'),

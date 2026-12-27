@@ -22,9 +22,9 @@ describe('isi papan', () => {
     for (const bad of [note(' \u200b '), note('a'.repeat(256)), note('a', { color: 'red' }), note('a', { website: 'x' }), note('a', { status: 'tampil' })]) expect(bad.success).toBe(false);
   });
 
-  it('balasannya hanya 1 sampai 3 emoji', () => {
+  it('balasannya teks atau emoji, maksimal 15 karakter yang terlihat', () => {
     const reply = (value: string) => reviewSchema.safeParse({ status: 'tampil', reply: value, updated_at: '2026-12-27T00:00:00.000Z' }).success;
-    expect(['', '👍', '🙏🏽🎉', '👨‍👩‍👧❤️🇮🇩'].every(reply)).toBe(true);
-    expect(['ok', '👍👍👍👍', '<b>', '1', '👍 ok'].some(reply)).toBe(false);
+    expect(['', '👍', 'Makasih ya! 🙏🏽', 'a'.repeat(15), '👨‍👩‍👧'.repeat(15)].every(reply)).toBe(true);
+    expect(['a'.repeat(16), '👍'.repeat(16), 'x'.repeat(301)].some(reply)).toBe(false);
   });
 });

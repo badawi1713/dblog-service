@@ -3,8 +3,9 @@ import { NOTE_COLORS, NOTE_STATUSES } from '../database/schema.js';
 
 const LINK = /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|id|co|me|io|xyz|info|biz|link|site|top|shop|online|app|dev|ly|gg|my|club|live|store|ru|cn)\b/i;
 
-// Ditulis sebagai teks karena TypeScript baru mengenal tanda v di target ES2024. Node 22 sudah mendukungnya.
-const REPLY = new RegExp('^\\p{RGI_Emoji}{0,3}$', 'v');
+/** Dihitung seperti yang terlihat, jadi satu emoji keluarga tetap satu karakter. */
+const letters = new Intl.Segmenter('id', { granularity: 'grapheme' });
+const visibleLength = (text: string) => [...letters.segment(text)].length;
 
 /** Membuang karakter yang bisa menyamarkan atau merusak tampilan: kontrol, pembalik arah tulisan, dan tumpukan tanda aksen. */
 export const cleanText = (text: string) => text.normalize('NFC')
@@ -34,7 +35,8 @@ export type EditNote = z.infer<typeof editNoteSchema>;
 
 export const reviewSchema = z.strictObject({
   status: z.enum(NOTE_STATUSES, 'Pilih statusnya dulu.'),
-  reply: z.string().trim().max(60).regex(REPLY, 'Balasannya 1 sampai 3 emoji.').default(''),
+  reply: z.string().max(300, 'Balasannya maksimal 15 karakter.').transform((value) => cleanText(value).replaceAll('\n', ' '))
+    .refine((value) => visibleLength(value) <= 15, 'Balasannya maksimal 15 karakter.').default(''),
   /** Versi yang dibaca admin, supaya isi yang baru diganti penulisnya tidak ikut disetujui. */
   updated_at: z.iso.datetime(),
 });
