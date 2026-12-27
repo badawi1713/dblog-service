@@ -34,6 +34,10 @@ async function findRepos(folder: string, depth = 4): Promise<string[]> {
 
 const pool = new Pool({ connectionString: loadEnv().DATABASE_URL, max: 1 });
 try {
+  // Folder yang tidak terbaca membuat jamnya kurang, dan angka lama yang benar akan tertimpa. Lebih baik berhenti.
+  for (const folder of folders) {
+    await readdir(resolve(folder)).catch(() => { throw new Error(`Folder ini tidak bisa dibaca: ${folder}`); });
+  }
   const repos = (await Promise.all(folders.map((folder) => findRepos(resolve(folder))))).flat();
   const times: number[] = [];
   for (const repo of repos) {
