@@ -59,12 +59,15 @@ describe('media', () => {
     expect(res.body.error.details.file).toBeDefined();
   });
 
-  it('menolak PNG kecil yang membengkak di memori, tapi menerima PNG biasa', async () => {
+  it('menolak gambar kecil yang membengkak di memori, tapi menerima yang biasa', async () => {
     const png = (width: number, height: number) => sharp({ create: { width, height, channels: 4, background: '#cfe7fb' } }).toColourspace('rgb16').png({ progressive: true }).toBuffer();
     const bomb = await png(5000, 4000);
     expect(bomb.length).toBeLessThan(1024 * 1024);
     await upload(bomb).expect(422);
     await upload(await png(1200, 800)).expect(201);
+    const jpeg = (width: number) => picture(width, 5000).withMetadata({ orientation: 6 }).jpeg({ progressive: true }).toBuffer();
+    await upload(await jpeg(7500)).expect(422);
+    await upload(await jpeg(900)).expect(201);
   });
 
   it('menolak gambar di atas 40 megapiksel dan berkas di atas 10 MB', async () => {

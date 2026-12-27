@@ -14,7 +14,7 @@ const PER_PAGE = 12;
 const MAX_WAITING = 200;
 const DAY_MS = 86_400_000;
 /** Kertas di papan paling lebar 340 piksel, jadi 800 tetap tajam di layar rapat. */
-const IMAGE_WIDTH = 800;
+const IMAGE_LIMITS = { width: 800, megapixels: 16, queue: 3 };
 
 const notDeleted = isNull(boardNotes.deletedAt);
 const columns = {
@@ -187,7 +187,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   /** Mengolah gambarnya di luar transaksi, lalu membuang berkasnya kalau penyimpanannya gagal. */
   private async withImage<T>(file: Buffer | undefined, save: (image: Prepared['values'] | null) => Promise<T>): Promise<T> {
     if (!file?.length) return save(null);
-    const { values, discard } = await this.media.prepare(file, IMAGE_WIDTH);
+    const { values, discard } = await this.media.prepare(file, IMAGE_LIMITS);
     try {
       return await save(values);
     } catch (error) {

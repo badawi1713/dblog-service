@@ -21,18 +21,19 @@ export class MediaController {
   // Satu halaman bisa memuat banyak gambar, jadi batasnya lebih longgar.
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
   async get(@Param('id', new ZodPipe(z.uuid())) id: string, @Query(new ZodPipe(sizeSchema)) { w }: z.infer<typeof sizeSchema>, @Req() req: Request, @Res() res: Response) {
-    const file = await this.media.find(id, w);
+    const file = await this.media.find(id);
     if (!file.isPublic) {
       const [token, owner] = [sessionToken(req), ownerToken(req)];
       const allowed = (token && await this.auth.resolveSession(token)) || (owner && await this.media.belongsTo(id, hashOwner(owner)));
       // 404, bukan 401, supaya orang lain tidak tahu gambar ini ada.
       if (!allowed) throw new NotFoundException();
     }
+    const path = await this.media.resized(file, w);
     res.setHeader('Content-Type', file.mime);
     // Hanya satu jam, supaya gambar ikut hilang tidak lama setelah catatannya dijadikan privat.
     res.setHeader('Cache-Control', file.isPublic ? 'public, max-age=3600' : 'private, no-store');
     await new Promise<void>((done, fail) => {
-      res.sendFile(file.path, { cacheControl: false }, (error) => {
+      res.sendFile(path, { cacheControl: false }, (error) => {
         // Pengunjung menutup halaman di tengah unduhan bukan kesalahan server.
         if (!error || res.headersSent) done();
         else fail('status' in error && error.status === 404 ? new NotFoundException() : error);

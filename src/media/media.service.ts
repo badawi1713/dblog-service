@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
@@ -11,12 +11,11 @@ import { DB, type Database } from '../database/database.module.js';
 import { boardNotes, entries, media, profile, projects } from '../database/schema.js';
 import { isPublic } from '../entries/entries.repository.js';
 import { isPublicProject } from '../portfolio/projects.service.js';
+import { fitsInMemory, processImage } from './image-work.js';
 
 export const MAX_BYTES = 10 * 1024 * 1024;
-const MAX_PIXELS = 40_000_000;
-// PNG interlaced atau 16-bit harus dibuka utuh di memori: berkas 500 KB bisa memakan lebih dari 448 MB dan mematikan API.
-const MAX_UNPACKED_PNG = 64_000_000;
-const MAX_WIDTH = 1600;
+/** `queue`: berapa gambar yang boleh antre sebelum yang berikutnya ditolak. */
+const ADMIN_LIMITS = { width: 1600, megapixels: 40, queue: 20 };
 /** Ukuran kecil untuk galeri dan layar HP. Daftarnya tetap, supaya orang luar tidak bisa meminta server membuat ukuran sembarangan. */
 export const VARIANT_WIDTHS = [480, 960] as const;
 // smartSubsample menjaga tepi garis berwarna tetap tajam, penting untuk gambar tangan.
@@ -32,20 +31,7 @@ function isSupportedImage(file: Buffer): boolean {
     || (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP');
 }
 
-/** Satu gambar pada satu waktu, karena beberapa gambar besar sekaligus bisa menghabiskan memori server. */
-let queue: Promise<unknown> = Promise.resolve();
-function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const result = queue.then(work);
-  queue = result.catch(() => undefined);
-  return result;
-}
-
-/** Dibaca dari kepala berkas saja, sebelum gambarnya dibuka. */
-async function isTooHeavy(file: Buffer): Promise<boolean> {
-  const { format, width, height, channels, depth, isProgressive } = await sharp(file, { limitInputPixels: MAX_PIXELS }).metadata();
-  const wide = depth === 'ushort';
-  return format === 'png' && Boolean(isProgressive || wide) && width * height * channels * (wide ? 2 : 1) > MAX_UNPACKED_PNG;
-}
+const running = new Map<string, Promise<string>>();
 
 @Injectable()
 export class MediaService {
@@ -57,7 +43,7 @@ export class MediaService {
 
   async store(file: Buffer | undefined, alt: string, ctx: AuditContext) {
     if (!file?.length) throw new DetailedException(422, { file: ['Pilih gambarnya dulu.'] });
-    const { values, discard } = await this.prepare(file, MAX_WIDTH);
+    const { values, discard } = await this.prepare(file, ADMIN_LIMITS);
     try {
       return await this.db.transaction(async (tx) => {
         const row = await this.insert(values, alt, ctx, tx);
@@ -71,8 +57,8 @@ export class MediaService {
   }
 
   /** Mengecilkan dan menulis berkasnya. Pemanggil menyimpan barisnya di transaksi sendiri, dan memanggil `discard` kalau batal. */
-  async prepare(file: Buffer, maxWidth: number) {
-    const { data, info } = await this.process(file, maxWidth);
+  async prepare(file: Buffer, limits: typeof ADMIN_LIMITS) {
+    const { data, info } = await this.process(file, limits);
     const name = `${randomUUID()}.webp`;
     const target = this.pathOf(name);
     await mkdir(this.env.MEDIA_DIR, { recursive: true });
@@ -106,7 +92,7 @@ export class MediaService {
   }
 
   /** Gambar mengikuti privasi pemakainya: publik hanya kalau dipakai catatan publik, proyek publik, profil, atau catatan papan yang sudah disetujui. */
-  async find(id: string, width?: number) {
+  async find(id: string) {
     const path = `/media/${id}`;
     const [row] = await this.db.select({
       path: media.path,
@@ -125,17 +111,24 @@ export class MediaService {
       )`,
     }).from(media).where(and(eq(media.id, id), isNull(media.deletedAt)));
     if (!row) throw new NotFoundException();
-    const file = this.pathOf(row.path);
-    return { ...row, path: width && width < row.width ? await this.variant(file, width) : file };
+    return { ...row, path: this.pathOf(row.path) };
   }
 
-  /** Dibuat saat pertama kali diminta lalu disimpan, jadi gambar lama ikut mendapat ukuran kecil. */
-  private async variant(original: string, width: number) {
-    const target = variantPath(original, width);
+  /** Dibuat saat pertama kali diminta lalu disimpan. Panggil setelah izinnya diperiksa, karena membuatnya memakan tenaga server. */
+  async resized(image: { path: string; width: number }, width: number | undefined): Promise<string> {
+    if (!width || width >= image.width) return image.path;
+    const target = variantPath(image.path, width);
     if (await access(target).then(() => true, () => false)) return target;
+    // Permintaan yang sama dan bersamaan menunggu satu pekerjaan.
+    const job = running.get(target) ?? this.createVariant(image.path, target, width).finally(() => running.delete(target));
+    running.set(target, job);
+    return job;
+  }
+
+  private async createVariant(original: string, target: string, width: number) {
     const draft = `${target}.${randomUUID()}.tmp`;
     try {
-      await oneAtATime(() => sharp(original).resize({ width }).webp(WEBP).toFile(draft));
+      await processImage(ADMIN_LIMITS.queue, (limit) => limit(sharp(original).resize({ width }).webp(WEBP)).toFile(draft));
       await rename(draft, target);
       return target;
     } catch {
@@ -145,19 +138,20 @@ export class MediaService {
     }
   }
 
-  private async process(file: Buffer, maxWidth: number) {
-    const invalid = new DetailedException(422, { file: ['Gambarnya harus JPEG, PNG, atau WebP yang nggak rusak, maksimal 40 megapiksel.'] });
+  private async process(file: Buffer, { width, megapixels, queue }: typeof ADMIN_LIMITS) {
+    const invalid = new DetailedException(422, { file: [`Gambarnya harus JPEG, PNG, atau WebP yang nggak rusak, maksimal ${megapixels} megapiksel.`] });
     if (!isSupportedImage(file)) throw invalid;
+    const maxPixels = megapixels * 1_000_000;
     try {
+      if (!await fitsInMemory(file, maxPixels)) throw invalid;
       // sharp membuang semua metadata, termasuk lokasi GPS. Rotasi dari EXIF diterapkan dulu.
-      if (await isTooHeavy(file)) throw invalid;
-      return await oneAtATime(() => sharp(file, { limitInputPixels: MAX_PIXELS })
+      return await processImage(queue, (limit) => limit(sharp(file, { limitInputPixels: maxPixels })
         .rotate()
-        .resize({ width: maxWidth, withoutEnlargement: true })
-        .webp(WEBP)
+        .resize({ width, withoutEnlargement: true })
+        .webp(WEBP))
         .toBuffer({ resolveWithObject: true }));
-    } catch {
-      throw invalid;
+    } catch (error) {
+      throw error instanceof HttpException ? error : invalid;
     }
   }
 
