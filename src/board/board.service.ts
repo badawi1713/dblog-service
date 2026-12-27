@@ -27,7 +27,7 @@ const ownColumns = { ...columns, status: boardNotes.status };
 const adminColumns = { ...ownColumns, reviewed_by: whoOf(boardNotes.reviewedBy), ip: boardNotes.ip, deleted_at: boardNotes.deletedAt };
 const contentOf = ({ name, body, color }: { name: string; body: string; color: string }) => ({ name, body, color });
 const liveImage = and(eq(media.id, boardNotes.imageId), isNull(media.deletedAt));
-const altOf = (name: string) => `Gambar dari ${name || 'Tamu'}`;
+const altOf = (name: string) => `Gambar dari ${name || 'Anonim'}`;
 
 const plainIp = (ip: string | null) => ip?.replace(/^::ffff:(?=\d+\.)/i, '') ?? null;
 
