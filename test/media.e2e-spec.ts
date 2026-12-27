@@ -53,6 +53,7 @@ describe('media', () => {
   it.each([
     ['teks bernama .jpg', Buffer.from('<script>alert(1)</script>')],
     ['SVG', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>')],
+    ['SVG yang menyamar jadi PNG', Buffer.from('<PNG:svg xmlns:PNG="http://www.w3.org/2000/svg" width="90" height="90"><PNG:rect width="90" height="90" fill="red"/></PNG:svg>')],
     ['JPEG terpotong', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0])],
   ])('menolak %s dengan 422', async (_name, file) => {
     const res = await upload(file).expect(422);

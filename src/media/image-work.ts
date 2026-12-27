@@ -1,6 +1,10 @@
 import { HttpException } from '@nestjs/common';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 
+// Pembaca format lain (SVG, TIFF, GIF, dan seterusnya) dimatikan, jadi berkas yang menyamar tidak pernah dibuka.
+sharp.block({ operation: ['VipsForeignLoad'] });
+sharp.unblock({ operation: ['VipsForeignLoadJpeg', 'VipsForeignLoadPng', 'VipsForeignLoadWebp'] });
+
 /** Server produksi memberi API 640 MB. Diukur: gambar di batas ini memakan paling banyak sekitar 400 MB. */
 const MAX_UNPACKED_BYTES = 250_000_000;
 const SECONDS_PER_IMAGE = 20;
@@ -11,7 +15,8 @@ export function unpackedBytes({ format, width, height, channels, depth, isProgre
   const rotated = (orientation ?? 1) > 1 ? frame : 0;
   if (format === 'webp') return width * height * 4 + rotated;
   if (format === 'png') return (isProgressive || depth === 'ushort' ? frame * 2 : 0) + rotated;
-  return (isProgressive ? frame * 2 : 0) + rotated;
+  if (format === 'jpeg') return (isProgressive ? frame * 2 : 0) + rotated;
+  return Number.POSITIVE_INFINITY;
 }
 
 /** Dibaca dari kepala berkas saja, sebelum gambarnya dibuka. */

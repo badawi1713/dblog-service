@@ -27,7 +27,8 @@ const variantPath = (original: string, width: number) => original.replace(/\.web
 function isSupportedImage(file: Buffer): boolean {
   const ascii = (start: number, end: number) => file.subarray(start, end).toString('latin1');
   return file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))
-    || ascii(1, 4) === 'PNG'
+    // Delapan byte penuh, karena SVG yang diawali `<PNG:` juga memuat huruf PNG di tempat yang sama.
+    || file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
     || (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP');
 }
 
