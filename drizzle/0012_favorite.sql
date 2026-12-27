@@ -1,0 +1,1 @@
+ALTER TABLE "profile" ADD COLUMN "favorite" text DEFAULT '' NOT NULL;

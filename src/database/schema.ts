@@ -139,6 +139,10 @@ export const profile = pgTable('profile', {
   skills: text().array().notNull().default(sql`'{}'::text[]`),
   links: jsonb().$type<ProfileLink[]>().notNull().default([]),
   photoId: uuid('photo_id').references(() => media.id, { onDelete: 'set null' }),
+  /** Kalimat pendek di balon paspor. */
+  greeting: text().notNull().default(''),
+  /** Makanan atau minuman kesukaan, boleh diawali emoji. */
+  favorite: text().notNull().default(''),
   /** Hanya untuk menghitung umur. Tidak pernah dikirim ke pengunjung. */
   birthDate: date('birth_date', { mode: 'string' }),
   updatedBy: uuid('updated_by').references(() => users.id),

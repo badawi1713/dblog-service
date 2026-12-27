@@ -15,6 +15,8 @@ const version = { updated_at: z.iso.datetime() };
 export const profileSchema = z.strictObject({
   name: required(80, 'Namanya belum diisi.'),
   headline: text(120),
+  greeting: text(60),
+  favorite: text(40),
   intro: text(400),
   about_md: body,
   skills: names(30),

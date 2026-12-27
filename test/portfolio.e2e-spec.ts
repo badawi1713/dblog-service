@@ -43,9 +43,11 @@ describe('portfolio', () => {
     it('kosong sebelum diisi, lalu tersimpan sebagai satu baris', async () => {
       expect((await api('get', '/profile').expect(200)).body).toEqual({ data: null });
       const links = [{ label: 'Email', url: 'mailto:a@example.test' }, { label: 'GitHub', url: 'https://github.com/contoh' }];
-      const saved = (await admin('put', '/profile').send({ name: 'Nama Uji', skills: ['React'], links }).expect(200)).body.data;
+      const saved = (await admin('put', '/profile').send({ name: 'Nama Uji', greeting: ' Halo! ', favorite: '☕ Kopi Susu', skills: ['React'], links }).expect(200)).body.data;
+      expect((await api('get', '/profile')).body.data).toMatchObject({ greeting: 'Halo!', favorite: '☕ Kopi Susu' });
+      await admin('put', '/profile').send({ name: 'Nama Baru', greeting: 'a'.repeat(61), updated_at: saved.updated_at }).expect(422);
       await admin('put', '/profile').send({ name: 'Nama Baru', updated_at: saved.updated_at }).expect(200);
-      expect((await api('get', '/profile')).body.data).toMatchObject({ name: 'Nama Baru', skills: [], links: [], photo: null });
+      expect((await api('get', '/profile')).body.data).toMatchObject({ name: 'Nama Baru', greeting: '', favorite: '', skills: [], links: [], photo: null });
       expect((await app.get<Database>(DB).execute(sql`select count(*)::int as n from profile`)).rows).toEqual([{ n: 1 }]);
     });
 

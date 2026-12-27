@@ -23,6 +23,8 @@ export class ProfileService {
     const [row] = await tx.select({
       name: profile.name,
       headline: profile.headline,
+      greeting: profile.greeting,
+      favorite: profile.favorite,
       intro: profile.intro,
       about_md: profile.aboutMd,
       skills: profile.skills,
@@ -45,7 +47,7 @@ export class ProfileService {
       if ((before?.updated_at.getTime() ?? null) !== seen) throw new ConflictException();
       await assertImage(input.photo_id, 'photo_id', tx);
       const values = {
-        name: input.name, headline: input.headline, intro: input.intro, aboutMd: input.about_md,
+        name: input.name, headline: input.headline, greeting: input.greeting, favorite: input.favorite, intro: input.intro, aboutMd: input.about_md,
         skills: input.skills, links: input.links, photoId: input.photo_id, birthDate: input.birth_date, updatedBy: ctx.actorId,
       };
       if (before) await tx.update(profile).set(values);

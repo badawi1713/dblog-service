@@ -78,6 +78,20 @@
       "when": 1798364740683,
       "tag": "0010_birth_date",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798365447232,
+      "tag": "0011_greeting",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798365514198,
+      "tag": "0012_favorite",
+      "breakpoints": true
     }
   ]
 }

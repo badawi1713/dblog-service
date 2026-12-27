@@ -1,0 +1,1 @@
+ALTER TABLE "profile" ADD COLUMN "greeting" text DEFAULT '' NOT NULL;
