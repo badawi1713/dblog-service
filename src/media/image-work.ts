@@ -1,9 +1,9 @@
 import { HttpException } from '@nestjs/common';
 import sharp, { type Metadata, type Sharp } from 'sharp';
 
-// Pembaca format lain (SVG, TIFF, GIF, dan seterusnya) dimatikan, jadi berkas yang menyamar tidak pernah dibuka.
+// Pembaca format lain (SVG, TIFF, dan seterusnya) dimatikan, jadi berkas yang menyamar tidak pernah dibuka. GIF hanya diterima Mading.
 sharp.block({ operation: ['VipsForeignLoad'] });
-sharp.unblock({ operation: ['VipsForeignLoadJpeg', 'VipsForeignLoadPng', 'VipsForeignLoadWebp'] });
+sharp.unblock({ operation: ['VipsForeignLoadJpeg', 'VipsForeignLoadPng', 'VipsForeignLoadWebp', 'VipsForeignLoadNsgif'] });
 
 /** Server produksi memberi API 640 MB. Diukur: gambar di batas ini memakan paling banyak sekitar 400 MB. */
 const MAX_UNPACKED_BYTES = 250_000_000;
@@ -22,6 +22,17 @@ export function unpackedBytes({ format, width, height, channels, depth, isProgre
 /** Dibaca dari kepala berkas saja, sebelum gambarnya dibuka. */
 export async function fitsInMemory(file: Buffer, maxPixels: number): Promise<boolean> {
   return unpackedBytes(await sharp(file, { limitInputPixels: maxPixels }).metadata()) <= MAX_UNPACKED_BYTES;
+}
+
+/** Diukur: GIF di batas ini menambah sekitar 35 MB memori dan selesai 2,5 detik di Mac. */
+export const GIF_LIMITS = { frames: 150, pixels: 40_000_000, width: 480, savedBytes: 3 * 1024 * 1024 } as const;
+
+export const isGif = (file: Buffer) => ['GIF87a', 'GIF89a'].includes(file.subarray(0, 6).toString('latin1'));
+
+/** Dibaca dari kepala berkas dan daftar frame-nya, sebelum gambarnya dibuka. */
+export async function gifFits(file: Buffer): Promise<boolean> {
+  const { format, width, height, pages = 1 } = await sharp(file, { limitInputPixels: GIF_LIMITS.pixels }).metadata();
+  return format === 'gif' && pages <= GIF_LIMITS.frames && width * height * pages <= GIF_LIMITS.pixels;
 }
 
 let waiting = 0;

@@ -134,6 +134,13 @@
       "when": 1798437304566,
       "tag": "0018_passport_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798438230129,
+      "tag": "0019_media_animated",
+      "breakpoints": true
     }
   ]
 }

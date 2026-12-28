@@ -16,12 +16,12 @@ describe('perkiraan memori gambar', () => {
   });
 });
 
-it('hanya pembaca JPEG, PNG, dan WebP yang aktif', async () => {
+it('hanya pembaca JPEG, PNG, WebP, dan GIF yang aktif', async () => {
   const source = sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } });
   const read = async (file: Buffer) => (await sharp(file).metadata()).format;
-  expect(await Promise.all([source.clone().jpeg(), source.clone().png(), source.clone().webp()].map(async (i) => read(await i.toBuffer())))).toEqual(['jpeg', 'png', 'webp']);
+  expect(await Promise.all([source.clone().jpeg(), source.clone().png(), source.clone().webp(), source.clone().gif()].map(async (i) => read(await i.toBuffer())))).toEqual(['jpeg', 'png', 'webp', 'gif']);
   await expect(read(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'))).rejects.toThrow();
-  await expect(read(await source.clone().gif().toBuffer())).rejects.toThrow();
+  await expect(read(await source.clone().tiff().toBuffer())).rejects.toThrow();
 });
 
 describe('antrean gambar', () => {

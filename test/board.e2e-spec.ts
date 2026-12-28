@@ -186,10 +186,46 @@ describe('papan', () => {
       expect(log.map((row: { action: string; new_values: { image?: boolean } | null }) => [row.action, row.new_values?.image])).toEqual([['created', true], ['reviewed', undefined], ['updated', true], ['updated', false], ['updated', true], ['deleted', undefined]]);
     });
 
+    const gif = (frames: number, width = 600, height = 300) => sharp(Buffer.concat(Array.from({ length: frames }, (_, i) => Buffer.alloc(width * height * 3, (i * 40) % 256))), { raw: { width, height: height * frames, channels: 3, pageHeight: height } }).gif({ delay: Array(frames).fill(90) }).toBuffer();
+
+    it('GIF tetap bergerak, punya versi diam, dan ikut hilang bersama catatannya', async () => {
+      const start = await files();
+      const res = await send(await gif(3)).expect(201);
+      const owner = res.get('Set-Cookie')![0]!.split(';')[0]!;
+      const { id, image } = res.body.data;
+      expect(image).toMatchObject({ width: 480, height: 240, animated: true });
+      const still = () => request(app.getHttpServer()).get(`/api/v1/media/${image.id}?diam=1`);
+      await still().expect(404);
+      const moving = await view(image.id, owner).buffer().expect(200);
+      expect(await sharp(moving.body, { animated: true }).metadata()).toMatchObject({ format: 'webp', pages: 3, pageHeight: 240, delay: [90, 90, 90] });
+      const first = await still().set('Cookie', owner).buffer().expect(200);
+      expect((await sharp(first.body).metadata()).pages ?? 1).toBe(1);
+      expect(await files()).toBe(start + 2);
+      await approve(res.body.data).expect(200);
+      await still().expect(200);
+      expect((await shown())[0].image.animated).toBe(true);
+      await visitor('delete', `/${id}`, undefined, owner).expect(204);
+      expect(await files()).toBe(start);
+    });
+
+    it('GIF satu frame dianggap gambar biasa, dan yang kepanjangan atau rusak ditolak', async () => {
+      const start = await files();
+      expect((await send(await gif(151, 8, 8), '203.0.113.60').expect(422)).body.error.details.file[0]).toContain('kepanjangan');
+      await send(await gif(21, 1600, 1200), '203.0.113.60').expect(422);
+      await send(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(400, 7)]), '203.0.113.60').expect(422);
+      expect(await files()).toBe(start);
+      const { image } = (await send(await gif(1), '203.0.113.60').expect(201)).body.data;
+      expect(image).toMatchObject({ animated: false });
+      expect(await files()).toBe(start + 1);
+      await request(app.getHttpServer()).get(`/api/v1/media/${image.id}?diam=1`).set('Cookie', cookie).expect(200);
+      expect(await files()).toBe(start + 1);
+    });
+
     it('menolak berkas palsu dan terlalu besar, dan tidak meninggalkan berkas saat jatahnya habis', async () => {
       const start = await files();
       await send(Buffer.from('<svg onload="alert(1)"></svg>')).expect(422);
       await send(Buffer.alloc(2 * 1024 * 1024 + 1)).expect(413);
+      await send(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(5 * 1024 * 1024)])).expect(413);
       const file = await photo(300, 300);
       const both = await Promise.all([send(file), send(file)]);
       expect(both.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([201, 429]);

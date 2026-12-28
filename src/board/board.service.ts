@@ -14,12 +14,12 @@ const PER_PAGE = 12;
 const MAX_WAITING = 200;
 const DAY_MS = 86_400_000;
 /** Kertas di papan paling lebar 340 piksel, jadi 800 tetap tajam di layar rapat. */
-const IMAGE_LIMITS = { width: 800, megapixels: 16, queue: 3 };
+const IMAGE_LIMITS = { width: 800, megapixels: 16, queue: 3, gif: true, photoBytes: 2 * 1024 * 1024 };
 
 const notDeleted = isNull(boardNotes.deletedAt);
 const columns = {
   id: boardNotes.id, name: boardNotes.name, body: boardNotes.body, styles: boardNotes.styles, color: boardNotes.color, reply: boardNotes.reply,
-  image: { id: media.id, width: media.width, height: media.height, alt: media.alt },
+  image: { id: media.id, width: media.width, height: media.height, alt: media.alt, animated: media.animated },
   by_admin: sql<boolean>`${boardNotes.createdBy} is not null`,
   created_at: boardNotes.createdAt, updated_at: boardNotes.updatedAt, reviewed_at: boardNotes.reviewedAt,
 };

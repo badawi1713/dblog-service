@@ -8,7 +8,7 @@ import { hashOwner, ownerToken } from '../board/owner.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { MediaService, VARIANT_WIDTHS } from './media.service.js';
 
-const sizeSchema = z.object({ w: z.coerce.number().pipe(z.literal(VARIANT_WIDTHS)).optional() });
+const sizeSchema = z.object({ w: z.coerce.number().pipe(z.literal(VARIANT_WIDTHS)).optional(), diam: z.literal('1').optional() });
 
 @Controller('media')
 export class MediaController {
@@ -20,7 +20,7 @@ export class MediaController {
   @Get(':id')
   // Satu halaman bisa memuat banyak gambar, jadi batasnya lebih longgar.
   @Throttle({ default: { limit: 600, ttl: 60_000 } })
-  async get(@Param('id', new ZodPipe(z.uuid())) id: string, @Query(new ZodPipe(sizeSchema)) { w }: z.infer<typeof sizeSchema>, @Req() req: Request, @Res() res: Response) {
+  async get(@Param('id', new ZodPipe(z.uuid())) id: string, @Query(new ZodPipe(sizeSchema)) { w, diam }: z.infer<typeof sizeSchema>, @Req() req: Request, @Res() res: Response) {
     const file = await this.media.find(id);
     if (!file.isPublic) {
       const [token, owner] = [sessionToken(req), ownerToken(req)];
@@ -28,7 +28,7 @@ export class MediaController {
       // 404, bukan 401, supaya orang lain tidak tahu gambar ini ada.
       if (!allowed) throw new NotFoundException();
     }
-    const path = await this.media.resized(file, w);
+    const path = diam ? await this.media.still(file) : await this.media.resized(file, w);
     res.setHeader('Content-Type', file.mime);
     // Hanya satu jam, supaya gambar ikut hilang tidak lama setelah catatannya dijadikan privat.
     res.setHeader('Cache-Control', file.isPublic ? 'public, max-age=3600' : 'private, no-store');

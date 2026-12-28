@@ -63,6 +63,8 @@ export const media = pgTable('media', {
   width: integer().notNull(),
   height: integer().notNull(),
   alt: text().notNull().default(''),
+  /** GIF yang disimpan sebagai WebP bergerak. Website memakainya untuk menyediakan versi diamnya. */
+  animated: boolean().notNull().default(false),
   ...timestamps,
   ...actors,
 });
