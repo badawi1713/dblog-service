@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { sql } from 'drizzle-orm';
+import sharp from 'sharp';
 import request from 'supertest';
 import { DB, type Database } from '../src/database/database.module.js';
 import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
@@ -28,6 +29,15 @@ describe('entries', () => {
 
   it('membuat catatan sebagai privat kalau status tidak disebut', async () => {
     expect(await create()).toMatchObject({ status: 'privat', number: null, published_at: null, slug: 'leg-day' });
+  });
+
+  it('membuat gambar pratinjau link hanya untuk catatan publik', async () => {
+    const { id, slug, updated_at } = await create({ status: 'publik', title: 'Kopi & <b>roti</b> ☕️', excerpt: 'Pagi yang pelan.' });
+    const res = await api('get', `/entries/${slug}/card`).expect(200).expect('Content-Type', 'image/jpeg');
+    expect(res.headers['cache-control']).toBe('public, max-age=3600');
+    expect(await sharp(res.body).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+    await admin('patch', `/${id}`).send({ status: 'privat', updated_at }).expect(200);
+    await api('get', `/entries/${slug}/card`).expect(404);
   });
 
   it('mengirim pratinjau isi di daftar, tanpa isi lengkapnya', async () => {

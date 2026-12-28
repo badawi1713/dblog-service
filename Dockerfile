@@ -6,7 +6,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build && pnpm prune --prod
 # Izin berkas ikut terbawa dari komputer yang membangun. Tanpa ini, berkas 600 tidak terbaca oleh pengguna node.
-RUN chmod -R a+rX package.json drizzle dist
+RUN chmod -R a+rX package.json drizzle dist assets
 
 FROM node:24.24-alpine
 ENV NODE_ENV=production MEDIA_DIR=/data/media
@@ -16,6 +16,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/assets ./assets
 USER node
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

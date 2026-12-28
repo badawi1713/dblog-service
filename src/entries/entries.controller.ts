@@ -1,6 +1,8 @@
-import { Controller, Get, Inject, Param, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { CardService } from './card.service.js';
 import { onThisDaySchema, type PublicListQuery, publicListSchema } from './entries.dto.js';
 import { EntriesRepository } from './entries.repository.js';
 import { EntriesService } from './entries.service.js';
@@ -10,6 +12,7 @@ export class EntriesController {
   constructor(
     @Inject(EntriesService) private readonly entries: EntriesService,
     @Inject(EntriesRepository) private readonly repo: EntriesRepository,
+    @Inject(CardService) private readonly cards: CardService,
   ) {}
 
   @Get('entries')
@@ -20,6 +23,14 @@ export class EntriesController {
   @Get('entries/:slug')
   async get(@Param('slug', new ZodPipe(z.string())) slug: string) {
     return { data: await this.entries.getPublic(slug) };
+  }
+
+  /** Gambar pratinjau link. Hanya satu jam, supaya ikut hilang tidak lama setelah catatannya dijadikan privat. */
+  @Get('entries/:slug/card')
+  async card(@Param('slug', new ZodPipe(z.string())) slug: string, @Res() res: Response) {
+    const image = await this.cards.card(await this.entries.getPublic(slug));
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('jpeg').send(image);
   }
 
   /** Dipisah dari isi catatannya, supaya halaman tetap terbuka walau bagian ini gagal. */
