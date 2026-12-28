@@ -5,6 +5,7 @@ import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
 import { categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
+import { PREVIEW_SOURCE, previewOf } from './preview.js';
 import { toSlug } from './slug.js';
 
 export interface ListFilter {
@@ -94,11 +95,11 @@ export class EntriesRepository {
     if (query) order.unshift(sql`ts_rank(${entries.search}, ${query}) desc`);
 
     const [rows, [total]] = await Promise.all([
-      this.db.select(summary).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).where(where)
+      this.db.select({ ...summary, body_start: sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})` }).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).where(where)
         .orderBy(...order).limit(filter.per_page).offset((filter.page - 1) * filter.per_page),
       this.db.select({ value: count() }).from(entries).innerJoin(categories, ownCategory).where(where),
     ]);
-    return { rows, total: total!.value };
+    return { rows: rows.map(({ body_start, ...row }) => ({ ...row, preview: previewOf(row.excerpt, body_start) })), total: total!.value };
   }
 
   async findPublicBySlug(slug: string) {

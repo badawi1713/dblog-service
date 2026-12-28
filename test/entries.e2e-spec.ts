@@ -30,6 +30,14 @@ describe('entries', () => {
     expect(await create()).toMatchObject({ status: 'privat', number: null, published_at: null, slug: 'leg-day' });
   });
 
+  it('mengirim pratinjau isi di daftar, tanpa isi lengkapnya', async () => {
+    await create({ status: 'publik', body_md: 'Hari ini **capek** banget.' });
+    const [entry] = (await api('get', '/entries').expect(200)).body.data;
+    expect(entry.preview).toBe('Hari ini capek banget.');
+    expect(entry).not.toHaveProperty('body_md');
+    expect(entry).not.toHaveProperty('body_start');
+  });
+
   it.each(['draft', 'privat'])('menyembunyikan catatan %s dari semua jalur publik', async (status) => {
     await create({ title: 'Rahasia berat badan', status, tags: ['rahasia'] });
     await api('get', '/entries/rahasia-berat-badan').expect(404);
