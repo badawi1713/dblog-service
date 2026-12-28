@@ -8,7 +8,7 @@ import { auditLogs, boardNotes, categories, entries, events, experiences, media,
 import { whoOf } from './who.js';
 
 const PER_PAGE = 30;
-const TYPES = ['entry', 'category', 'project', 'experience', 'profile', 'media', 'event', 'board_note', 'user'] as const;
+const TYPES = ['entry', 'category', 'project', 'experience', 'profile', 'media', 'event', 'board_note', 'feedback', 'user'] as const;
 
 const activityQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),

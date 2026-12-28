@@ -250,6 +250,22 @@ export const boardNotes = pgTable('board_notes', {
   index('board_notes_owner_index').on(t.ownerHash),
 ]);
 
+/** Kritik dan saran dari pengunjung, hanya dibaca admin. Sengaja tanpa kolom nama dan alamat IP. */
+export const feedback = pgTable('feedback', {
+  id: id(),
+  body: text().notNull(),
+  /** Kode harian pencegah spam, lihat FeedbackService. Dikosongkan setelah sehari. */
+  sender: text().unique(),
+  readAt: at('read_at'),
+  readBy: uuid('read_by').references(() => users.id),
+  createdAt: at('created_at').notNull().defaultNow(),
+  deletedAt: at('deleted_at'),
+  deletedBy: uuid('deleted_by').references(() => users.id),
+}, (t) => [
+  check('feedback_body_check', sql`char_length(${t.body}) between 1 and 1000`),
+  index('feedback_created_index').on(t.createdAt),
+]);
+
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
   actorId: uuid('actor_id').references(() => users.id),

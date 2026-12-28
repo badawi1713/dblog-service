@@ -10,7 +10,7 @@ export const ORIGIN = 'http://localhost:5173';
 export const ADMIN = { email: 'admin@example.test', password: 'kata-sandi-panjang' };
 
 export async function resetDatabase(app: NestExpressApplication) {
-  await app.get<Database>(DB).execute(sql`truncate audit_logs, board_notes, events, daily_hours, categories, entry_tag, tags, entries, projects, experiences, profile, media, sessions, login_attempts, users restart identity cascade`);
+  await app.get<Database>(DB).execute(sql`truncate audit_logs, board_notes, feedback, events, daily_hours, categories, entry_tag, tags, entries, projects, experiences, profile, media, sessions, login_attempts, users restart identity cascade`);
   await app.get<Database>(DB).insert(categories).values(['gym', 'gambar', 'kode'].map((slug, position) => ({ slug, name: slug, icon: 'leaf', color: 'green', position, showInGallery: slug === 'gambar' })));
 }
 

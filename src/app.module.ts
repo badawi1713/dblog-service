@@ -11,6 +11,7 @@ import { DailyHoursModule } from './daily-hours/daily-hours.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
 import { EventsModule } from './events/events.module.js';
+import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
 import { PortfolioModule } from './portfolio/portfolio.module.js';
@@ -30,6 +31,7 @@ import { WeatherModule } from './weather/weather.module.js';
     WeatherModule,
     EventsModule,
     BoardModule,
+    FeedbackModule,
     ActivityModule,
   ],
   controllers: [HealthController],
