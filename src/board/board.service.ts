@@ -7,6 +7,7 @@ import { DetailedException, describeError } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { auditLogs, boardNotes, media, type TextStyle } from '../database/schema.js';
 import { MediaService } from '../media/media.service.js';
+import { Notifier } from '../notify/notifier.service.js';
 import type { AdminBoardQuery, EditNote, NoteInput, Review } from './board.dto.js';
 
 const PER_PAGE = 12;
@@ -40,7 +41,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger('Papan');
   private timer?: NodeJS.Timeout;
 
-  constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService, @Inject(MediaService) private readonly media: MediaService) {}
+  constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService, @Inject(MediaService) private readonly media: MediaService, @Inject(Notifier) private readonly notifier: Notifier) {}
 
   onModuleInit() {
     const run = () => void this.forgetOldAddresses().catch((error: unknown) => this.logger.error(describeError(error)));
@@ -75,7 +76,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     if (today) throw dailyLimit();
     const [waiting] = await this.db.select({ n: count() }).from(boardNotes).where(and(notDeleted, eq(boardNotes.status, 'menunggu')));
     if (waiting!.n >= MAX_WAITING) throw new DetailedException(429, { body: ['Antrean review lagi penuh. Coba lagi besok, ya.'] });
-    return this.withImage(file, (image) => this.db.transaction(async (tx) => {
+    const saved = await this.withImage(file, (image) => this.db.transaction(async (tx) => {
       const [row] = await tx.insert(boardNotes)
         .values({ ...contentOf(input), ownerHash: owner, ip, network })
         .onConflictDoNothing({ target: [boardNotes.network, boardNotes.postedOn] })
@@ -85,17 +86,21 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
       await this.audit.record(ctx, 'created', { type: 'board_note', id: row.id }, { new: { ...contentOf(input), image: Boolean(image) } }, tx);
       return this.own(row.id, owner, tx);
     }));
+    this.notifier.noteWaiting({ name: saved.name, body: saved.body, image: saved.image !== null, edited: false });
+    return saved;
   }
 
   /** Isi atau gambar yang berubah harus direview ulang, jadi catatannya turun dulu dari papan. */
   async editOwn(id: string, input: EditNote, file: Buffer | undefined, owner: string, ctx: AuditContext) {
     await this.own(id, owner, this.db);
     let cleanUp: (() => Promise<void>) | undefined;
+    let changed = false;
     const saved = await this.withImage(file, (image) => this.db.transaction(async (tx) => {
       const before = await this.own(id, owner, tx, true);
       const next = contentOf(input);
       const imageChanged = Boolean(image) || (input.image === 'lepas' && before.image !== null);
       if (!imageChanged && sameContent(before, next)) return before;
+      changed = true;
       await tx.update(boardNotes).set({
         ...next, ...(imageChanged ? { imageId: null } : {}), status: 'menunggu', reply: '', reviewedAt: null, reviewedBy: null, updatedAt: sql`clock_timestamp()`,
       }).where(eq(boardNotes.id, id));
@@ -108,6 +113,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
       return this.own(id, owner, tx);
     }));
     await cleanUp?.();
+    if (changed) this.notifier.noteWaiting({ name: saved.name, body: saved.body, image: saved.image !== null, edited: true });
     return saved;
   }
 

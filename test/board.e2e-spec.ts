@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { ENV, type Env } from '../src/config/env.js';
 import { BoardService } from '../src/board/board.service.js';
+import { Notifier } from '../src/notify/notifier.service.js';
 import { DB, type Database } from '../src/database/database.module.js';
 import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
 import { createApp } from './create-app.js';
@@ -47,6 +48,19 @@ describe('papan', () => {
     expect(seen).toMatchObject({ name: 'Budi', body: 'Halo!', color: 'biru', reply: '👍', by_admin: false });
     expect(seen.reviewed_at).not.toBeNull();
     expect(seen.updated_at).toBe(seen.created_at);
+  });
+
+  it('mengabari admin untuk kiriman baru dan yang isinya berubah, bukan yang ditolak atau disimpan tanpa perubahan', async () => {
+    const told = vi.spyOn(app.get(Notifier), 'noteWaiting');
+    const { note, owner } = await submit();
+    expect(told).toHaveBeenLastCalledWith({ name: 'Budi', body: 'Halo!', image: false, edited: false });
+    await visitor('post').send({ name: 'Budi', body: 'Lagi', color: 'biru' }).expect(429);
+    await visitor('put', `/${note.id}`, undefined, owner).send({ name: 'Budi', body: 'Halo!', color: 'biru' }).expect(200);
+    expect(told).toHaveBeenCalledTimes(1);
+    await visitor('put', `/${note.id}`, undefined, owner).send({ name: 'Budi', body: 'Halo lagi', color: 'biru' }).expect(200);
+    expect(told).toHaveBeenLastCalledWith({ name: 'Budi', body: 'Halo lagi', image: false, edited: true });
+    await admin('post').send({ name: '', body: 'Dari admin', color: 'biru' }).expect(201);
+    expect(told).toHaveBeenCalledTimes(2);
   });
 
   it('tidak membuka IP, status, atau kunci pemilik ke pengunjung', async () => {

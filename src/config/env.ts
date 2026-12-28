@@ -11,6 +11,10 @@ const envSchema = z.object({
   /** Database Umami, hanya untuk menghitung pengunjung. Tanpa keduanya, jumlahnya tidak ditampilkan. */
   UMAMI_DATABASE_URL: z.preprocess((value) => value || undefined, z.url().optional()),
   UMAMI_WEBSITE_ID: z.preprocess((value) => value || undefined, z.guid().optional()),
+  /** Akun Gmail pengirim dengan sandi aplikasi, dan alamat admin. Tanpa ketiganya, tidak ada email yang dikirim. */
+  MAIL_USER: z.preprocess((value) => value || undefined, z.email().optional()),
+  MAIL_PASSWORD: z.preprocess((value) => value || undefined, z.string().optional()),
+  NOTIFY_EMAIL: z.preprocess((value) => value || undefined, z.email().optional()),
   MEDIA_DIR: z.string().min(1).default('./storage/media'),
 });
 

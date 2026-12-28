@@ -102,4 +102,6 @@ ssh user@server 'cd /srv/jurnal/backend/deploy && docker compose -f compose.prod
 
 Dashboard Umami tidak terbuka ke internet. Dari komputermu jalankan `ssh -L 3001:127.0.0.1:3001 user@server`, buka `http://localhost:3001`, masuk dengan `admin` / `umami`, lalu **langsung ganti kata sandinya**. Daftarkan website, salin ID-nya ke `UMAMI_WEBSITE_ID`, lalu ulangi perintah `up`.
 
+Email untuk admin saat ada catatan Mading yang perlu direview: buat [sandi aplikasi](https://myaccount.google.com/apppasswords) di akun Gmail pengirim, lalu jalankan `deploy/atur-email.sh user@server` dari komputermu. Skripnya mengisi `.env` server, menyalakan ulang API, dan mengirim email percobaan. Tanpa pengaturan ini tidak ada email yang dikirim.
+
 Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Salin hasilnya ke luar server dalam keadaan terenkripsi.

@@ -50,6 +50,10 @@ services:
       # Hanya dibaca, untuk jumlah pengunjung di Mading.
       UMAMI_DATABASE_URL: postgres://umami:${UMAMI_DB_PASSWORD:?isi UMAMI_DB_PASSWORD}@db:5432/umami
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
+      # Email untuk admin saat ada catatan Mading yang perlu direview. Kosong berarti tidak ada email.
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-}
     volumes: ['media:/data/media']
     networks: [edge, data]
     mem_limit: 640m
