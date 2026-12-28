@@ -8,6 +8,9 @@ const envSchema = z.object({
   TOTP_ENCRYPTION_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'harus 64 karakter hex'),
   /** Hanya dipakai impor Hevy untuk memperkirakan kalori. Tidak pernah dikirim ke website. */
   BODY_WEIGHT_KG: z.preprocess((value) => value || undefined, z.coerce.number().min(20).max(400).optional()),
+  /** Database Umami, hanya untuk menghitung pengunjung. Tanpa keduanya, jumlahnya tidak ditampilkan. */
+  UMAMI_DATABASE_URL: z.preprocess((value) => value || undefined, z.url().optional()),
+  UMAMI_WEBSITE_ID: z.preprocess((value) => value || undefined, z.guid().optional()),
   MEDIA_DIR: z.string().min(1).default('./storage/media'),
 });
 

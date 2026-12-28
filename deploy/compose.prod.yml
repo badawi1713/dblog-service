@@ -9,6 +9,11 @@ x-defaults: &defaults
   security_opt: ['no-new-privileges:true']
   logging: { driver: json-file, options: { max-size: 10m, max-file: '5' } }
 
+x-api-env: &api-env
+  DATABASE_URL: postgres://jurnal:${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}@db:5432/jurnal
+  WEB_ORIGIN: ${SITE_URL:-https://${SITE_DOMAIN}}
+  TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?isi TOTP_ENCRYPTION_KEY}
+
 services:
   caddy:
     <<: *defaults
@@ -40,10 +45,11 @@ services:
     <<: *defaults
     image: jurnal-api
     build: ..
-    environment: &api-env
-      DATABASE_URL: postgres://jurnal:${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}@db:5432/jurnal
-      WEB_ORIGIN: ${SITE_URL:-https://${SITE_DOMAIN}}
-      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?isi TOTP_ENCRYPTION_KEY}
+    environment:
+      <<: *api-env
+      # Hanya dibaca, untuk jumlah pengunjung di Mading.
+      UMAMI_DATABASE_URL: postgres://umami:${UMAMI_DB_PASSWORD:?isi UMAMI_DB_PASSWORD}@db:5432/umami
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     volumes: ['media:/data/media']
     networks: [edge, data]
     mem_limit: 640m
