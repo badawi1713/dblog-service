@@ -127,6 +127,13 @@
       "when": 1798436448856,
       "tag": "0017_note_styles",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798437304566,
+      "tag": "0018_passport_settings",
+      "breakpoints": true
     }
   ]
 }

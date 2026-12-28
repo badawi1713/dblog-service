@@ -9,20 +9,21 @@ import type { ProfileInput } from './portfolio.dto.js';
 import { zodiacOf } from './zodiac.js';
 
 type Profile = NonNullable<Awaited<ReturnType<ProfileService['get']>>>;
-const audited = ({ name, headline, greeting, favorite, intro, about_md, skills, links, photo, birth_date }: Profile) => ({
-  name, headline, greeting, favorite, intro, about_md, skills, links, photo_id: photo?.id ?? null, birth_date,
+const audited = ({ name, headline, greeting, favorite, intro, about_md, skills, links, photo, birth_date, passport_badge, passport_shows }: Profile) => ({
+  name, headline, greeting, favorite, intro, about_md, skills, links, photo_id: photo?.id ?? null, birth_date, passport_badge, passport_shows,
 });
 
 @Injectable()
 export class ProfileService {
   constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService) {}
 
-  /** Untuk pengunjung: umur dan zodiaknya ada, tanggal lahirnya tidak. Hari dan bulannya tampil sebagai ulang tahun di kalender Mading. */
+  /** Untuk pengunjung: tanggal lahirnya tidak ikut, dan umur atau bulannya hanya kalau dipilih tampil. Hari dan bulannya tampil sebagai ulang tahun di kalender Mading. */
   async getPublic() {
     const row = await this.get();
     if (!row) return null;
-    const { birth_date: _, ...visible } = row;
-    return forPublic(visible);
+    const { birth_date: date, age, ...visible } = row;
+    const shows = row.passport_shows;
+    return forPublic({ ...visible, age: shows === 'umur' ? age : null, month: date && shows === 'bulan' ? Number(date.slice(5, 7)) : null });
   }
 
   /** null berarti pemilik belum mengisi profil. Itu keadaan wajar, bukan 404. */
@@ -38,6 +39,8 @@ export class ProfileService {
       links: profile.links,
       photo: { id: media.id, width: media.width, height: media.height, alt: media.alt },
       birth_date: profile.birthDate,
+      passport_badge: profile.passportBadge,
+      passport_shows: profile.passportShows,
       // Hari ini dihitung menurut WIB, supaya umurnya bertambah tepat di tengah malam.
       age: sql<number | null>`extract(year from age((now() at time zone 'Asia/Jakarta')::date, ${profile.birthDate}))::int`,
       created_at: profile.createdAt,
@@ -57,7 +60,7 @@ export class ProfileService {
       await assertImage(input.photo_id, 'photo_id', tx);
       const values = {
         name: input.name, headline: input.headline, greeting: input.greeting, favorite: input.favorite, intro: input.intro, aboutMd: input.about_md,
-        skills: input.skills, links: input.links, photoId: input.photo_id, birthDate: input.birth_date, updatedBy: ctx.actorId,
+        skills: input.skills, links: input.links, photoId: input.photo_id, birthDate: input.birth_date, passportBadge: input.passport_badge, passportShows: input.passport_shows, updatedBy: ctx.actorId,
       };
       if (before) await tx.update(profile).set(values);
       else await tx.insert(profile).values(values);

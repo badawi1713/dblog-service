@@ -130,6 +130,9 @@ export const entryTags = pgTable('entry_tag', {
 
 export interface ProfileLink { label: string; url: string }
 
+/** Yang tampil di paspor dari tanggal lahirnya. Lambang zodiaknya selalu ada. */
+export const PASSPORT_SHOWS = ['umur', 'bulan', 'zodiak'] as const;
+
 export const profile = pgTable('profile', {
   id: id(),
   name: text().notNull(),
@@ -145,10 +148,16 @@ export const profile = pgTable('profile', {
   favorite: text().notNull().default(''),
   /** Hanya untuk menghitung umur. Tidak pernah dikirim ke pengunjung. */
   birthDate: date('birth_date', { mode: 'string' }),
+  /** Label yang ditempel di foto paspor. Kosong berarti tanpa label. */
+  passportBadge: text('passport_badge').notNull().default('Warga db-log'),
+  passportShows: text('passport_shows', { enum: PASSPORT_SHOWS }).notNull().default('umur'),
   updatedBy: uuid('updated_by').references(() => users.id),
   ...timestamps,
   // Indeks unik atas nilai tetap: baris kedua selalu bentrok, jadi tabel ini paling banyak berisi satu baris.
-}, () => [uniqueIndex('profile_single_row').on(sql`(true)`)]);
+}, (t) => [
+  uniqueIndex('profile_single_row').on(sql`(true)`),
+  check('profile_passport_shows_check', sql`${t.passportShows} in ('umur', 'bulan', 'zodiak')`),
+]);
 
 export const projects = pgTable('projects', {
   id: id(),

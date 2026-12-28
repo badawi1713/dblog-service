@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATUSES } from '../database/schema.js';
+import { PASSPORT_SHOWS, STATUSES } from '../database/schema.js';
 
 const text = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`).default('');
 const required = (max: number, message: string) => z.string().trim().min(1, message).max(max, `Maksimal ${max} karakter.`);
@@ -27,6 +27,8 @@ export const profileSchema = z.strictObject({
   })).max(6, 'Maksimal 6 link.').default([]),
   photo_id: z.uuid().nullable().default(null),
   birth_date: z.iso.date('Tanggal lahirnya belum benar.').refine((value) => value >= '1900-01-01' && value <= new Date().toISOString().slice(0, 10), 'Tanggal lahirnya belum benar.').nullable().default(null),
+  passport_badge: z.string().trim().max(14, 'Maksimal 14 karakter.').default('Warga db-log'),
+  passport_shows: z.enum(PASSPORT_SHOWS, 'Pilih yang mau ditampilkan.').default('umur'),
   updated_at: z.iso.datetime().nullable().default(null),
 });
 export type ProfileInput = z.infer<typeof profileSchema>;

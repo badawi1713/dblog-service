@@ -75,6 +75,18 @@ describe('portfolio', () => {
       expect((await admin('put', '/profile').send({ name: 'A', updated_at: second.updated_at }).expect(200)).body.data).toMatchObject({ birth_date: null, age: null, zodiac: null });
     });
 
+    it('paspornya hanya mengirim umur, bulan, atau zodiak sesuai pilihan', async () => {
+      let updated_at: string | null = null;
+      const seen = async (passport: object) => {
+        updated_at = (await admin('put', '/profile').send({ name: 'A', birth_date: '1990-08-10', updated_at, ...passport }).expect(200)).body.data.updated_at;
+        return (await api('get', '/profile').expect(200)).body.data;
+      };
+      expect(await seen({})).toMatchObject({ passport_badge: 'Warga db-log', passport_shows: 'umur', age: expect.any(Number), month: null });
+      expect(await seen({ passport_badge: 'Kuli Koding', passport_shows: 'bulan' })).toMatchObject({ passport_badge: 'Kuli Koding', age: null, month: 8, zodiac: 'leo' });
+      expect(await seen({ passport_badge: '', passport_shows: 'zodiak' })).toMatchObject({ passport_badge: '', age: null, month: null, zodiac: 'leo' });
+      for (const bad of [{ passport_badge: 'a'.repeat(15) }, { passport_shows: 'tanggal' }]) await admin('put', '/profile').send({ name: 'A', updated_at, ...bad }).expect(422);
+    });
+
     it.each(['javascript:alert(1)', 'data:text/html,x', 'contoh.com', 'mailto:', 'https://'])('menolak tautan %s', async (url) => {
       const res = await admin('put', '/profile').send({ name: 'A', links: [{ label: 'x', url }] }).expect(422);
       expect(res.body.error.details['links.0.url']).toBeDefined();
