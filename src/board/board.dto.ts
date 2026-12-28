@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NOTE_COLORS, NOTE_STATUSES } from '../database/schema.js';
+import { NOTE_COLORS, NOTE_STATUSES, type TextStyle } from '../database/schema.js';
 
 const LINK = /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|id|co|me|io|xyz|info|biz|link|site|top|shop|online|app|dev|ly|gg|my|club|live|store|ru|cn)\b/i;
 
@@ -18,19 +18,36 @@ export const cleanText = (text: string) => text.normalize('NFC')
 
 const noLink = (value: string) => !LINK.test(value);
 
-export const noteSchema = z.strictObject({
+/** Formulir bergambar mengirim semuanya sebagai teks, jadi JSON-nya dibuka dulu. */
+function fromJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+const BAD_STYLES = 'Format tulisannya nggak bisa dibaca.';
+const position = z.number().int().min(0).max(600);
+const styles = z.preprocess(fromJson, z.array(z.tuple([position, position, z.enum(['b', 'i', 's'])]), BAD_STYLES).max(300, BAD_STYLES)).default([]);
+const stylesFit = ({ body, styles }: { body: string; styles: TextStyle[] }) => styles.every(([start, end]) => start < end && end <= body.length);
+const misfit = { error: BAD_STYLES, path: ['body'] };
+
+const noteFields = z.strictObject({
   name: z.string().max(200).transform((value) => cleanText(value).replaceAll('\n', ' '))
     .pipe(z.string().max(30, 'Namanya maksimal 30 karakter.').refine(noLink, 'Namanya jangan pakai link, ya.')).default(''),
   body: z.string('Catatannya belum diisi.').max(2000, 'Catatannya maksimal 255 karakter.').transform(cleanText)
-    .pipe(z.string().min(1, 'Catatannya belum diisi.').max(255, 'Catatannya maksimal 255 karakter.').refine(noLink, 'Link nggak bisa dipasang di papan ini.')),
+    .pipe(z.string().min(1, 'Catatannya belum diisi.').refine((value) => Array.from(value).length <= 255, 'Catatannya maksimal 255 karakter.').refine(noLink, 'Link nggak bisa dipasang di papan ini.')),
+  styles,
   color: z.enum(NOTE_COLORS, 'Pilih warnanya dulu.'),
   /** Jebakan bot: isian ini tersembunyi, jadi orang tidak pernah mengisinya. */
   website: z.string().max(0, 'Catatannya nggak bisa dikirim.').default(''),
 });
+export const noteSchema = noteFields.refine(stylesFit, misfit);
 export type NoteInput = z.infer<typeof noteSchema>;
 
 /** Saat mengedit, gambar lama bisa dilepas. Gambar baru yang ikut dikirim selalu menggantikannya. */
-export const editNoteSchema = noteSchema.extend({ image: z.enum(['tetap', 'lepas']).default('tetap') });
+export const editNoteSchema = noteFields.extend({ image: z.enum(['tetap', 'lepas']).default('tetap') }).refine(stylesFit, misfit);
 export type EditNote = z.infer<typeof editNoteSchema>;
 
 export const reviewSchema = z.strictObject({

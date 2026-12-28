@@ -5,7 +5,7 @@ import { whoOf } from '../audit/who.js';
 import { networkOf } from '../auth/network.js';
 import { DetailedException, describeError } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
-import { auditLogs, boardNotes, media } from '../database/schema.js';
+import { auditLogs, boardNotes, media, type TextStyle } from '../database/schema.js';
 import { MediaService } from '../media/media.service.js';
 import type { AdminBoardQuery, EditNote, NoteInput, Review } from './board.dto.js';
 
@@ -18,14 +18,16 @@ const IMAGE_LIMITS = { width: 800, megapixels: 16, queue: 3 };
 
 const notDeleted = isNull(boardNotes.deletedAt);
 const columns = {
-  id: boardNotes.id, name: boardNotes.name, body: boardNotes.body, color: boardNotes.color, reply: boardNotes.reply,
+  id: boardNotes.id, name: boardNotes.name, body: boardNotes.body, styles: boardNotes.styles, color: boardNotes.color, reply: boardNotes.reply,
   image: { id: media.id, width: media.width, height: media.height, alt: media.alt },
   by_admin: sql<boolean>`${boardNotes.createdBy} is not null`,
   created_at: boardNotes.createdAt, updated_at: boardNotes.updatedAt, reviewed_at: boardNotes.reviewedAt,
 };
 const ownColumns = { ...columns, status: boardNotes.status };
 const adminColumns = { ...ownColumns, reviewed_by: whoOf(boardNotes.reviewedBy), ip: boardNotes.ip, deleted_at: boardNotes.deletedAt };
-const contentOf = ({ name, body, color }: { name: string; body: string; color: string }) => ({ name, body, color });
+interface Content { name: string; body: string; styles: TextStyle[]; color: string }
+const contentOf = ({ name, body, styles, color }: Content): Content => ({ name, body, styles, color });
+const sameContent = (a: Content, b: Content) => JSON.stringify(contentOf(a)) === JSON.stringify(contentOf(b));
 const liveImage = and(eq(media.id, boardNotes.imageId), isNull(media.deletedAt));
 const altOf = (name: string) => `Gambar dari ${name || 'Anonim'}`;
 
@@ -93,7 +95,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
       const before = await this.own(id, owner, tx, true);
       const next = contentOf(input);
       const imageChanged = Boolean(image) || (input.image === 'lepas' && before.image !== null);
-      if (!imageChanged && before.name === next.name && before.body === next.body && before.color === next.color) return before;
+      if (!imageChanged && sameContent(before, next)) return before;
       await tx.update(boardNotes).set({
         ...next, ...(imageChanged ? { imageId: null } : {}), status: 'menunggu', reply: '', reviewedAt: null, reviewedBy: null, updatedAt: sql`clock_timestamp()`,
       }).where(eq(boardNotes.id, id));
@@ -174,7 +176,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Berkas gambarnya ikut dihapus, karena penghapus catatan berharap fotonya benar-benar hilang. */
-  private async remove(id: string, ctx: AuditContext, find: (tx: Executor) => Promise<{ name: string; body: string; color: string; image: { id: string } | null }>) {
+  private async remove(id: string, ctx: AuditContext, find: (tx: Executor) => Promise<Content & { image: { id: string } | null }>) {
     const cleanUp = await this.db.transaction(async (tx) => {
       const before = await find(tx);
       await tx.update(boardNotes).set({ deletedAt: new Date() }).where(eq(boardNotes.id, id));

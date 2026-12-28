@@ -1,0 +1,1 @@
+ALTER TABLE "board_notes" ADD COLUMN "styles" jsonb DEFAULT '[]'::jsonb NOT NULL;

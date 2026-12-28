@@ -219,10 +219,15 @@ export const NOTE_COLORS = ['kuning', 'merah-muda', 'biru', 'hijau', 'ungu', 'pe
 export const noteStatus = pgEnum('note_status', NOTE_STATUSES);
 
 /** Catatan tempel dari pengunjung. Baru tampil setelah disetujui admin. */
+/** Format di satu potongan tulisan: huruf awal, huruf akhir, lalu tebal, miring, atau coret. */
+export type TextStyle = [start: number, end: number, mark: 'b' | 'i' | 's'];
+
 export const boardNotes = pgTable('board_notes', {
   id: id(),
   name: text().notNull().default(''),
+  /** Selalu teks polos. Formatnya terpisah di styles, jadi tidak ada HTML atau Markdown yang perlu disaring. */
   body: text().notNull(),
+  styles: jsonb().$type<TextStyle[]>().notNull().default([]),
   color: text().notNull(),
   status: noteStatus().notNull().default('menunggu'),
   imageId: uuid('image_id').references(() => media.id),

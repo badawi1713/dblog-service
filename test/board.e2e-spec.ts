@@ -52,7 +52,7 @@ describe('papan', () => {
   it('tidak membuka IP, status, atau kunci pemilik ke pengunjung', async () => {
     const { note, owner } = await submit();
     await approve(note).expect(200);
-    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'image', 'name', 'reply', 'reviewed_at', 'updated_at'];
+    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'image', 'name', 'reply', 'reviewed_at', 'styles', 'updated_at'];
     expect(Object.keys((await shown())[0]).toSorted()).toEqual(keys);
     expect(Object.keys((await visitor('get', '/mine', undefined, owner)).body.data[0]).toSorted()).toEqual([...keys, 'status'].toSorted());
   });
@@ -84,6 +84,13 @@ describe('papan', () => {
       await visitor('put', `/${note.id}`, '203.0.113.20', key).send(edit).expect(404);
       await visitor('delete', `/${note.id}`, '203.0.113.21', key).expect(404);
     }
+    // Mencoret kata bisa membalik artinya, jadi format yang berubah ikut direview ulang.
+    const styled = (await submit('203.0.113.10'));
+    await approve(styled.note).expect(200);
+    const restyle = (styles: unknown) => visitor('put', `/${styled.note.id}`, undefined, styled.owner).send({ name: 'Budi', body: 'Halo!', color: 'biru', styles });
+    expect((await restyle([]).expect(200)).body.data.status).toBe('tampil');
+    expect((await restyle([[0, 4, 's']]).expect(200)).body.data).toMatchObject({ status: 'menunggu', styles: [[0, 4, 's']] });
+    await restyle([[0, 6, 's']]).expect(422);
     // Isi yang sama tidak menurunkan catatannya.
     expect((await visitor('put', `/${note.id}`, undefined, owner).send({ name: 'Budi', body: 'Halo!', color: 'biru' }).expect(200)).body.data.status).toBe('tampil');
     const edited = (await visitor('put', `/${note.id}`, undefined, owner).send(edit).expect(200)).body.data;
