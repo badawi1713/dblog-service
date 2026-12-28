@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pokemonNumber } from '../team/team.dto.js';
 import { NOTE_COLORS, NOTE_STATUSES, type TextStyle } from '../database/schema.js';
 
 const LINK = /https?:|www\.|\b[a-z0-9-]+\.(?:com|net|org|id|co|me|io|xyz|info|biz|link|site|top|shop|online|app|dev|ly|gg|my|club|live|store|ru|cn)\b/i;
@@ -39,6 +40,7 @@ const noteFields = z.strictObject({
   body: z.string('Catatannya belum diisi.').max(2000, 'Catatannya maksimal 255 karakter.').transform(cleanText)
     .pipe(z.string().min(1, 'Catatannya belum diisi.').refine((value) => Array.from(value).length <= 255, 'Catatannya maksimal 255 karakter.').refine(noLink, 'Link nggak bisa dipasang di papan ini.')),
   styles,
+  pokemon: z.preprocess(fromJson, pokemonNumber.nullable()).default(null),
   color: z.enum(NOTE_COLORS, 'Pilih warnanya dulu.'),
   /** Jebakan bot: isian ini tersembunyi, jadi orang tidak pernah mengisinya. */
   website: z.string().max(0, 'Catatannya nggak bisa dikirim.').default(''),
@@ -54,6 +56,7 @@ export const reviewSchema = z.strictObject({
   status: z.enum(NOTE_STATUSES, 'Pilih statusnya dulu.'),
   reply: z.string().max(300, 'Balasannya maksimal 15 karakter.').transform((value) => cleanText(value).replaceAll('\n', ' '))
     .refine((value) => visibleLength(value) <= 15, 'Balasannya maksimal 15 karakter.').default(''),
+  reply_pokemon: pokemonNumber.nullable().default(null),
   /** Versi yang dibaca admin, supaya isi yang baru diganti penulisnya tidak ikut disetujui. */
   updated_at: z.iso.datetime(),
 });

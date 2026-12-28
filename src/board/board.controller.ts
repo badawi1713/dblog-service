@@ -17,7 +17,7 @@ const idPipe = new ZodPipe(z.uuid());
 
 /** Website mengecilkan fotonya dulu, jadi 2 MB lebih dari cukup. JSON biasa tetap diterima untuk catatan tanpa gambar. */
 /** Batas untuk GIF. Foto tetap paling besar 2 MB, diperiksa di MediaService. */
-const Picture = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 6, fieldSize: 10_000 } }));
+const Picture = () => UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 7, fieldSize: 10_000 } }));
 type Upload = { buffer: Buffer } | undefined;
 
 function requireOwner(req: Request): string {

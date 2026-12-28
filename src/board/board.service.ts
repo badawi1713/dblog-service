@@ -1,13 +1,15 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
+import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, count, desc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { type AuditContext, AuditService, type Executor } from '../audit/audit.service.js';
 import { whoOf } from '../audit/who.js';
 import { networkOf } from '../auth/network.js';
 import { DetailedException, describeError } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
-import { auditLogs, boardNotes, media, type TextStyle } from '../database/schema.js';
+import { auditLogs, boardNotes, media, pokemon, type TextStyle } from '../database/schema.js';
 import { MediaService } from '../media/media.service.js';
 import { Notifier } from '../notify/notifier.service.js';
+import { PokedexService } from '../team/pokedex.service.js';
 import type { AdminBoardQuery, EditNote, NoteInput, Review } from './board.dto.js';
 
 const PER_PAGE = 12;
@@ -18,18 +20,24 @@ const DAY_MS = 86_400_000;
 const IMAGE_LIMITS = { width: 800, megapixels: 16, queue: 3, gif: true, photoBytes: 2 * 1024 * 1024 };
 
 const notDeleted = isNull(boardNotes.deletedAt);
+/** Pokémon di balasan admin. Tabelnya sama dengan stiker catatannya, jadi perlu nama kedua. */
+const answer = alias(pokemon, 'answer');
 const columns = {
   id: boardNotes.id, name: boardNotes.name, body: boardNotes.body, styles: boardNotes.styles, color: boardNotes.color, reply: boardNotes.reply,
   image: { id: media.id, width: media.width, height: media.height, alt: media.alt, animated: media.animated },
+  pokemon: { number: pokemon.number, name: pokemon.name },
+  reply_pokemon: { number: answer.number, name: answer.name },
   by_admin: sql<boolean>`${boardNotes.createdBy} is not null`,
   created_at: boardNotes.createdAt, updated_at: boardNotes.updatedAt, reviewed_at: boardNotes.reviewedAt,
 };
 const ownColumns = { ...columns, status: boardNotes.status };
 const adminColumns = { ...ownColumns, reviewed_by: whoOf(boardNotes.reviewedBy), ip: boardNotes.ip, deleted_at: boardNotes.deletedAt };
-interface Content { name: string; body: string; styles: TextStyle[]; color: string }
-const contentOf = ({ name, body, styles, color }: Content): Content => ({ name, body, styles, color });
+interface Content { name: string; body: string; styles: TextStyle[]; color: string; pokemon: number | { number: number } | null }
+/** Dari kiriman, stikernya berupa nomor. Dari database, berupa nomor dan namanya. */
+const contentOf = ({ name, body, styles, color, pokemon: picked }: Content) => ({ name, body, styles, color, pokemon: typeof picked === 'object' ? picked?.number ?? null : picked });
 const sameContent = (a: Content, b: Content) => JSON.stringify(contentOf(a)) === JSON.stringify(contentOf(b));
 const liveImage = and(eq(media.id, boardNotes.imageId), isNull(media.deletedAt));
+const sticker = eq(pokemon.number, boardNotes.pokemon);
 const altOf = (name: string) => `Gambar dari ${name || 'Anonim'}`;
 
 const plainIp = (ip: string | null) => ip?.replace(/^::ffff:(?=\d+\.)/i, '') ?? null;
@@ -41,7 +49,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger('Papan');
   private timer?: NodeJS.Timeout;
 
-  constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService, @Inject(MediaService) private readonly media: MediaService, @Inject(Notifier) private readonly notifier: Notifier) {}
+  constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService, @Inject(MediaService) private readonly media: MediaService, @Inject(Notifier) private readonly notifier: Notifier, @Inject(PokedexService) private readonly pokedex: PokedexService) {}
 
   onModuleInit() {
     const run = () => void this.forgetOldAddresses().catch((error: unknown) => this.logger.error(describeError(error)));
@@ -57,7 +65,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   async listPublic(page: number) {
     const where = and(notDeleted, eq(boardNotes.status, 'tampil'));
     const [data, [total]] = await Promise.all([
-      this.db.select(columns).from(boardNotes).leftJoin(media, liveImage).where(where).orderBy(desc(boardNotes.createdAt), desc(boardNotes.id)).limit(PER_PAGE).offset((page - 1) * PER_PAGE),
+      this.db.select(columns).from(boardNotes).leftJoin(media, liveImage).leftJoin(pokemon, sticker).leftJoin(answer, eq(answer.number, boardNotes.replyPokemon)).where(where).orderBy(desc(boardNotes.createdAt), desc(boardNotes.id)).limit(PER_PAGE).offset((page - 1) * PER_PAGE),
       this.db.select({ n: count() }).from(boardNotes).where(where),
     ]);
     return { data, meta: metaOf(page, total!.n) };
@@ -65,7 +73,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
 
   /** Catatan milik satu browser, termasuk yang belum disetujui. */
   listOwn(owner: string) {
-    return this.db.select(ownColumns).from(boardNotes).leftJoin(media, liveImage).where(and(notDeleted, eq(boardNotes.ownerHash, owner))).orderBy(desc(boardNotes.createdAt)).limit(20);
+    return this.db.select(ownColumns).from(boardNotes).leftJoin(media, liveImage).leftJoin(pokemon, sticker).leftJoin(answer, eq(answer.number, boardNotes.replyPokemon)).where(and(notDeleted, eq(boardNotes.ownerHash, owner))).orderBy(desc(boardNotes.createdAt)).limit(20);
   }
 
   async submit(input: NoteInput, file: Buffer | undefined, owner: string, ctx: AuditContext) {
@@ -76,6 +84,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     if (today) throw dailyLimit();
     const [waiting] = await this.db.select({ n: count() }).from(boardNotes).where(and(notDeleted, eq(boardNotes.status, 'menunggu')));
     if (waiting!.n >= MAX_WAITING) throw new DetailedException(429, { body: ['Antrean review lagi penuh. Coba lagi besok, ya.'] });
+    await this.keepSticker(input);
     const saved = await this.withImage(file, (image) => this.db.transaction(async (tx) => {
       const [row] = await tx.insert(boardNotes)
         .values({ ...contentOf(input), ownerHash: owner, ip, network })
@@ -93,6 +102,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   /** Isi atau gambar yang berubah harus direview ulang, jadi catatannya turun dulu dari papan. */
   async editOwn(id: string, input: EditNote, file: Buffer | undefined, owner: string, ctx: AuditContext) {
     await this.own(id, owner, this.db);
+    await this.keepSticker(input);
     let cleanUp: (() => Promise<void>) | undefined;
     let changed = false;
     const saved = await this.withImage(file, (image) => this.db.transaction(async (tx) => {
@@ -102,7 +112,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
       if (!imageChanged && sameContent(before, next)) return before;
       changed = true;
       await tx.update(boardNotes).set({
-        ...next, ...(imageChanged ? { imageId: null } : {}), status: 'menunggu', reply: '', reviewedAt: null, reviewedBy: null, updatedAt: sql`clock_timestamp()`,
+        ...next, ...(imageChanged ? { imageId: null } : {}), status: 'menunggu', reply: '', replyPokemon: null, reviewedAt: null, reviewedBy: null, updatedAt: sql`clock_timestamp()`,
       }).where(eq(boardNotes.id, id));
       if (image) await this.attach(id, image, input.name, ctx, tx);
       if (imageChanged && before.image) cleanUp = await this.media.retire(before.image.id, ctx, tx);
@@ -126,7 +136,7 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     // Yang menunggu paling lama direview duluan.
     const order = status === 'menunggu' ? asc(boardNotes.updatedAt) : desc(boardNotes.createdAt);
     const [data, [totals]] = await Promise.all([
-      this.db.select(adminColumns).from(boardNotes).leftJoin(media, liveImage).where(where).orderBy(order, desc(boardNotes.id)).limit(PER_PAGE).offset((page - 1) * PER_PAGE),
+      this.db.select(adminColumns).from(boardNotes).leftJoin(media, liveImage).leftJoin(pokemon, sticker).leftJoin(answer, eq(answer.number, boardNotes.replyPokemon)).where(where).orderBy(order, desc(boardNotes.id)).limit(PER_PAGE).offset((page - 1) * PER_PAGE),
       this.db.select({
         menunggu: sql<number>`count(*) filter (where ${notDeleted} and ${boardNotes.status} = 'menunggu')::int`,
         tampil: sql<number>`count(*) filter (where ${notDeleted} and ${boardNotes.status} = 'tampil')::int`,
@@ -137,7 +147,8 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     return { data, meta: metaOf(page, totals![status]), counts: totals! };
   }
 
-  createAsAdmin(input: NoteInput, file: Buffer | undefined, ctx: AuditContext) {
+  async createAsAdmin(input: NoteInput, file: Buffer | undefined, ctx: AuditContext) {
+    await this.keepSticker(input);
     return this.withImage(file, (image) => this.db.transaction(async (tx) => {
       const [row] = await tx.insert(boardNotes)
         .values({ ...contentOf(input), status: 'tampil', reviewedAt: sql`now()`, reviewedBy: ctx.actorId, createdBy: ctx.actorId })
@@ -148,14 +159,17 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     }));
   }
 
-  review(id: string, input: Review, ctx: AuditContext) {
+  async review(id: string, input: Review, ctx: AuditContext) {
+    if (input.reply_pokemon) await this.pokedex.find(input.reply_pokemon, 'reply_pokemon');
     return this.db.transaction(async (tx) => {
       const before = await this.get(id, tx, true);
       if (before.updated_at.getTime() !== new Date(input.updated_at).getTime()) throw new ConflictException();
       const next = { status: input.status, reply: input.reply };
       const waiting = input.status === 'menunggu';
-      await tx.update(boardNotes).set({ ...next, reviewedAt: waiting ? null : sql`now()`, reviewedBy: waiting ? null : ctx.actorId }).where(eq(boardNotes.id, id));
-      await this.audit.record(ctx, 'reviewed', { type: 'board_note', id }, { old: { status: before.status, reply: before.reply }, new: next }, tx);
+      await tx.update(boardNotes).set({ ...next, replyPokemon: input.reply_pokemon, reviewedAt: waiting ? null : sql`now()`, reviewedBy: waiting ? null : ctx.actorId }).where(eq(boardNotes.id, id));
+      await this.audit.record(ctx, 'reviewed', { type: 'board_note', id }, {
+        old: { status: before.status, reply: before.reply, reply_pokemon: before.reply_pokemon?.number ?? null }, new: { ...next, reply_pokemon: input.reply_pokemon },
+      }, tx);
       return this.get(id, tx);
     });
   }
@@ -192,6 +206,11 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
     await cleanUp?.();
   }
 
+  /** Pokémon yang belum pernah dipakai disimpan dulu, sebelum catatannya menunjuk ke sana. */
+  private async keepSticker({ pokemon: number }: { pokemon: number | null }) {
+    if (number) await this.pokedex.find(number, 'pokemon');
+  }
+
   /** Mengolah gambarnya di luar transaksi, lalu membuang berkasnya kalau penyimpanannya gagal. */
   private async withImage<T>(file: Buffer | undefined, save: (image: Prepared['values'] | null) => Promise<T>): Promise<T> {
     if (!file?.length) return save(null);
@@ -210,14 +229,14 @@ export class BoardService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async own(id: string, owner: string, tx: Executor, lock = false) {
-    const query = tx.select(ownColumns).from(boardNotes).leftJoin(media, liveImage).where(and(eq(boardNotes.id, id), eq(boardNotes.ownerHash, owner), notDeleted));
+    const query = tx.select(ownColumns).from(boardNotes).leftJoin(media, liveImage).leftJoin(pokemon, sticker).leftJoin(answer, eq(answer.number, boardNotes.replyPokemon)).where(and(eq(boardNotes.id, id), eq(boardNotes.ownerHash, owner), notDeleted));
     const [row] = await (lock ? query.for('update', { of: boardNotes }) : query);
     if (!row) throw new NotFoundException();
     return row;
   }
 
   private async get(id: string, tx: Executor, lock = false) {
-    const query = tx.select(adminColumns).from(boardNotes).leftJoin(media, liveImage).where(and(eq(boardNotes.id, id), notDeleted));
+    const query = tx.select(adminColumns).from(boardNotes).leftJoin(media, liveImage).leftJoin(pokemon, sticker).leftJoin(answer, eq(answer.number, boardNotes.replyPokemon)).where(and(eq(boardNotes.id, id), notDeleted));
     const [row] = await (lock ? query.for('update', { of: boardNotes }) : query);
     if (!row) throw new NotFoundException();
     return row;

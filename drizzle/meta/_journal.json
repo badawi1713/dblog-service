@@ -141,6 +141,27 @@
       "when": 1798438230129,
       "tag": "0019_media_animated",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798458206141,
+      "tag": "0020_team_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798459456573,
+      "tag": "0021_pokedex",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798459837952,
+      "tag": "0022_reply_pokemon",
+      "breakpoints": true
     }
   ]
 }

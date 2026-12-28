@@ -17,6 +17,7 @@ import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
 import { PortfolioModule } from './portfolio/portfolio.module.js';
 import { RecapModule } from './recap/recap.module.js';
+import { TeamModule } from './team/team.module.js';
 import { VisitorsModule } from './visitors/visitors.module.js';
 import { WeatherModule } from './weather/weather.module.js';
 
@@ -38,6 +39,7 @@ import { WeatherModule } from './weather/weather.module.js';
     EventsModule,
     BoardModule,
     FeedbackModule,
+    TeamModule,
     ActivityModule,
   ],
   controllers: [HealthController],

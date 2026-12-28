@@ -1,0 +1,2 @@
+ALTER TABLE "board_notes" ADD COLUMN "reply_pokemon" smallint;--> statement-breakpoint
+ALTER TABLE "board_notes" ADD CONSTRAINT "board_notes_reply_pokemon_pokemon_number_fk" FOREIGN KEY ("reply_pokemon") REFERENCES "public"."pokemon"("number") ON DELETE no action ON UPDATE no action;

@@ -195,6 +195,52 @@ export const experiences = pgTable('experiences', {
   ...actors,
 }, (t) => [check('experiences_period_check', sql`${t.endedOn} is null or ${t.endedOn} >= ${t.startedOn}`)]);
 
+export const POKEMON_GENDERS = ['male', 'female', 'none'] as const;
+/** Pokémon yang pernah dipilih, disalin sekali dari PokeAPI. Dipakai tim, catatan Mading, dan isi Log, jadi gambarnya tetap ada walau PokeAPI mati. */
+export const pokemon = pgTable('pokemon', {
+  /** Nomor National Dex. */
+  number: smallint().primaryKey(),
+  name: text().notNull(),
+  types: text().array().notNull(),
+  /** HP, Attack, Defense, Sp. Atk, Sp. Def, Speed. */
+  stats: smallint().array().notNull(),
+  /** Gender yang mungkin untuk spesies ini. */
+  genders: text({ enum: POKEMON_GENDERS }).array().notNull(),
+  /** Data URI. */
+  sprite: text().notNull(),
+  /** Hanya ada kalau betinanya berbeda rupa. */
+  spriteFemale: text('sprite_female'),
+  createdAt: at('created_at').notNull().defaultNow(),
+}, (t) => [check('pokemon_stats_check', sql`cardinality(${t.stats}) = 6`), check('pokemon_number_check', sql`${t.number} between 1 and 1025`)]);
+
+export const TEAM_SIZE = 6;
+/** Tim Pokémon pemilik di halaman Profil. Datanya disalin dari PokeAPI saat dipilih, termasuk sprite-nya sebagai data URI. */
+export const teamMembers = pgTable('team_members', {
+  id: id(),
+  /** Urutan 1 sampai 6. Nilai negatif hanya ada di tengah transaksi yang menukar dua tempat. */
+  position: smallint().notNull(),
+  /** Nomor National Dex. */
+  number: smallint().notNull(),
+  name: text().notNull(),
+  types: text().array().notNull(),
+  /** HP, Attack, Defense, Sp. Atk, Sp. Def, Speed. */
+  stats: smallint().array().notNull(),
+  sprite: text().notNull(),
+  nickname: text().notNull().default(''),
+  level: smallint(),
+  /** Kosong untuk anggota yang disimpan sebelum gender dicatat. */
+  gender: text({ enum: POKEMON_GENDERS }),
+  reason: text().notNull().default(''),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('team_members_position_unique').on(t.position).where(sql`${t.deletedAt} is null`),
+  check('team_members_position_check', sql`abs(${t.position}) between 1 and 6`),
+  check('team_members_gender_check', sql`${t.gender} in ('male', 'female', 'none')`),
+  check('team_members_level_check', sql`${t.level} between 1 and 100`),
+  check('team_members_stats_check', sql`cardinality(${t.stats}) = 6`),
+]);
+
 /** Bahan grafik jam ngoding dan layar, diisi oleh `coding:import`. */
 export const dailyHours = pgTable('daily_hours', {
   date: date({ mode: 'string' }).primaryKey(),
@@ -242,8 +288,12 @@ export const boardNotes = pgTable('board_notes', {
   color: text().notNull(),
   status: noteStatus().notNull().default('menunggu'),
   imageId: uuid('image_id').references(() => media.id),
+  /** Stiker Pokémon, boleh kosong. */
+  pokemon: smallint().references(() => pokemon.number),
   /** Balasan admin, teks atau emoji sampai 15 karakter. */
   reply: text().notNull().default(''),
+  /** Pokémon di balasan admin, boleh tanpa teks. */
+  replyPokemon: smallint('reply_pokemon').references(() => pokemon.number),
   /** Hash kunci di cookie penulisnya. Kosong kalau ditulis admin. */
   ownerHash: text('owner_hash'),
   /** Hanya untuk admin. Dikosongkan setelah 90 hari, lihat BoardService. */

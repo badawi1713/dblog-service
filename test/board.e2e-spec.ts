@@ -66,9 +66,33 @@ describe('papan', () => {
   it('tidak membuka IP, status, atau kunci pemilik ke pengunjung', async () => {
     const { note, owner } = await submit();
     await approve(note).expect(200);
-    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'image', 'name', 'reply', 'reviewed_at', 'styles', 'updated_at'];
+    const keys = ['body', 'by_admin', 'color', 'created_at', 'id', 'image', 'name', 'pokemon', 'reply', 'reply_pokemon', 'reviewed_at', 'styles', 'updated_at'];
     expect(Object.keys((await shown())[0]).toSorted()).toEqual(keys);
     expect(Object.keys((await visitor('get', '/mine', undefined, owner)).body.data[0]).toSorted()).toEqual([...keys, 'status'].toSorted());
+  });
+
+  it('menempel stiker Pokémon, dan menggantinya harus direview ulang', async () => {
+    await db().execute(sql`insert into pokemon (number, name, types, stats, genders, sprite) select n, 'Uji ' || n, '{fire}', '{1,1,1,1,1,1}', '{none}', 'data:image/png;base64,iVBORw==' from generate_series(1, 2) n`);
+    const send = { name: 'Budi', body: 'Halo!', color: 'biru' };
+    for (const wrong of [0, 1026, 'x']) expect((await visitor('post').send({ ...send, pokemon: wrong }).expect(422)).body.error.details.pokemon).toBeDefined();
+    const res = await visitor('post').send({ ...send, pokemon: 1 }).expect(201);
+    const owner = res.get('Set-Cookie')![0]!.split(';')[0]!;
+    await approve(res.body.data).expect(200);
+    expect((await shown())[0].pokemon).toEqual({ number: 1, name: 'Uji 1' });
+    // Balasan admin boleh Pokémon saja, dan ikut hilang saat isinya diganti penulisnya.
+    const answer = (extra: object) => admin('put', `/${res.body.data.id}/review`).send({ status: 'tampil', reply: '', updated_at: res.body.data.updated_at, ...extra });
+    expect((await answer({ reply_pokemon: 0 }).expect(422)).body.error.details.reply_pokemon).toBeDefined();
+    await answer({ reply_pokemon: 2 }).expect(200);
+    expect((await shown())[0]).toMatchObject({ pokemon: { number: 1 }, reply: '', reply_pokemon: { number: 2, name: 'Uji 2' } });
+    const edit = (pokemon: number | null) => visitor('put', `/${res.body.data.id}`, undefined, owner).send({ ...send, pokemon }).expect(200);
+    expect((await edit(1)).body.data.status).toBe('tampil');
+    expect((await edit(2)).body.data).toMatchObject({ status: 'menunggu', pokemon: { number: 2 }, reply_pokemon: null });
+    expect((await edit(null)).body.data.pokemon).toBeNull();
+    // Formulir bergambar mengirim semuanya sebagai teks.
+    const picture = await sharp({ create: { width: 20, height: 20, channels: 3, background: 'red' } }).png().toBuffer();
+    const form = admin('post').attach('file', picture, 'a.png');
+    for (const [key, value] of Object.entries({ ...send, styles: '[]', website: '', image: undefined, pokemon: '2' })) if (value !== undefined) form.field(key, value);
+    expect((await form.expect(201)).body.data).toMatchObject({ pokemon: { number: 2 }, image: { width: 20 } });
   });
 
   it('membatasi satu catatan per jaringan per hari, juga untuk kiriman serentak dan setelah dihapus', async () => {
