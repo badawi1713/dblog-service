@@ -1,15 +1,16 @@
 import { z } from 'zod';
 import { POKEMON_GENDERS, TEAM_SIZE } from '../database/schema.js';
-import { LAST_NUMBER } from './pokedex.service.js';
+import { isPokemon } from './regional.js';
 
 const text = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`).default('');
 const between = (max: number, message: string) => z.number({ error: message }).int(message).min(1, message).max(max, message);
 
-export const pokemonNumber = between(LAST_NUMBER, 'Pilih Pokémon dari daftarnya.');
+const unknown = 'Pilih Pokémon dari daftarnya.';
+export const pokemonNumber = z.number({ error: unknown }).refine(isPokemon, unknown);
 const member = {
   number: pokemonNumber,
   nickname: text(24),
-  level: between(100, 'Tulis angka 1 sampai 100.').nullable().default(null),
+  level: between(100, 'Isi 1-100.').nullable().default(null),
   gender: z.enum(POKEMON_GENDERS, 'Pilih gendernya dulu.').nullable().default(null),
   reason: text(160),
 };

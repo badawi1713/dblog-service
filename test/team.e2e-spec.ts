@@ -5,7 +5,7 @@ import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
 import { createApp } from './create-app.js';
 
 const MISSING = '01900000-0000-7000-8000-000000000000';
-const fake = (number: number): Pokemon => ({ number, name: `Uji ${number}`, types: ['fire', 'flying'], stats: [78, 84, 78, 109, 85, 100], genders: ['none'], sprite: 'data:image/png;base64,iVBORw==', sprite_female: null });
+const fake = (number: number): Pokemon => ({ number, dex: number, name: `Uji ${number}`, types: ['fire', 'flying'], stats: [78, 84, 78, 109, 85, 100], genders: ['none'], sprite: 'data:image/png;base64,iVBORw==', sprite_female: null });
 const shown = ({ genders: _genders, sprite_female: _female, ...rest }: Pokemon) => rest;
 
 describe('tim Pokémon', () => {
@@ -81,6 +81,30 @@ describe('tim Pokémon', () => {
     const calls = outside.mock.calls.length;
     await api('get', '/pokedex/26').expect(503);
     expect(outside.mock.calls).toHaveLength(calls);
+  });
+
+  it('mengenal bentuk regional dan shiny, dengan nomor dex spesies asalnya', async () => {
+    vi.restoreAllMocks();
+    const png = (last: number) => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, last]));
+    const answers: [string, () => Response][] = [
+      ['/pokemon-species/571', () => Response.json({ gender_rate: 1, names: [{ name: 'Zoroark', language: { name: 'en' } }] })],
+      ['/pokemon/10239', () => Response.json({ types: ['normal', 'ghost'].map((name) => ({ type: { name } })), stats: [55, 100, 60, 125, 60, 110].map((base_stat) => ({ base_stat })), sprites: { front_female: 'ada' } })],
+      // Disebut ada, tapi berkasnya hilang.
+      ['female/10239.png', () => new Response('', { status: 404 })],
+      ['/shiny/10239.png', () => png(2)],
+      ['/pokemon/10239.png', () => png(1)],
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => Promise.resolve(answers.find(([end]) => (url as string).endsWith(end))![1]()));
+    const plain = (await api('get', '/pokedex/10239').expect(200)).body.data;
+    expect(plain).toMatchObject({ number: 10239, dex: 571, name: 'Hisuian Zoroark', types: ['normal', 'ghost'], sprite_female: null });
+    const shiny = (await api('get', '/pokedex/30239').expect(200)).body.data;
+    expect(shiny).toMatchObject({ number: 30239, dex: 571, name: 'Shiny Hisuian Zoroark' });
+    expect(shiny.sprite).not.toBe(plain.sprite);
+    // Yang kedua dari simpanan, dan isinya sama.
+    expect((await api('get', '/pokedex/30239').expect(200)).body.data).toEqual(shiny);
+    expect((await add(30239, { gender: 'female' }).expect(201)).body.data).toMatchObject({ number: 30239, dex: 571, sprite: shiny.sprite });
+    expect((await api('get', '/team').expect(200)).body.data[0].dex).toBe(571);
+    for (const wrong of [10093, 20000, 21026, 30093, 99999]) await api('get', `/pokedex/${wrong}`).expect(422);
   });
 
   it('paling banyak enam, juga saat ditambah bersamaan, dan mengisi tempat yang kosong', async () => {

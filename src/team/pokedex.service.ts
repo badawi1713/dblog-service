@@ -4,14 +4,14 @@ import { z } from 'zod';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { pokemon, type POKEMON_GENDERS } from '../database/schema.js';
+import { baseOf, dexOf, LAST_NUMBER, REGIONAL, SHINY } from './regional.js';
 
-export const LAST_NUMBER = 1025;
 export const TYPES = [
   'normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy',
 ] as const;
 export type PokemonType = (typeof TYPES)[number];
 export type PokemonGender = (typeof POKEMON_GENDERS)[number];
-export interface Pokemon { number: number; name: string; types: PokemonType[]; stats: number[]; genders: PokemonGender[]; sprite: string; sprite_female: string | null }
+export interface Pokemon { number: number; /** Nomor National Dex, untuk ditampilkan. */ dex: number; name: string; types: PokemonType[]; stats: number[]; genders: PokemonGender[]; sprite: string; sprite_female: string | null }
 
 const API = 'https://pokeapi.co/api/v2';
 const SPRITES = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon';
@@ -39,7 +39,7 @@ const gendersOf = (rate: number): PokemonGender[] => (rate === -1 ? ['none'] : r
 @Injectable()
 export class PokedexService {
   private readonly logger = new Logger(PokedexService.name);
-  private names: { list: { number: number; name: string }[]; at: number } | null = null;
+  private names: { list: { number: number; dex: number; name: string }[]; at: number } | null = null;
   /** Permintaan yang sama dan bersamaan cukup sekali ke PokeAPI. */
   private readonly asking = new Map<string, Promise<unknown>>();
   /** Yang baru gagal tidak langsung dicoba lagi, supaya pengunjung tidak menunggu dan PokeAPI tidak dibanjiri. */
@@ -50,7 +50,10 @@ export class PokedexService {
   async list() {
     if (!this.names || Date.now() - this.names.at > DAY) {
       const { results } = await this.ask('list', 'number', async () => listSchema.parse(await (await this.get(`${API}/pokemon-species?limit=${LAST_NUMBER}`)).json()));
-      this.names = { at: Date.now(), list: results.map(({ name }, i) => ({ number: i + 1, name: readable(name) })) };
+      this.names = { at: Date.now(), list: [
+        ...results.map(({ name }, i) => ({ number: i + 1, dex: i + 1, name: readable(name) })),
+        ...Array.from(REGIONAL, ([number, { dex, name }]) => ({ number, dex, name })),
+      ] };
     }
     return this.names.list;
   }
@@ -58,18 +61,21 @@ export class PokedexService {
   /** `field` adalah nama isian yang menampilkan pesannya kalau PokeAPI mati. */
   async find(number: number, field = 'number'): Promise<Pokemon> {
     const [known] = await this.db.select(columns).from(pokemon).where(eq(pokemon.number, number));
-    if (known) return known as Pokemon;
+    const dex = dexOf(number);
+    if (known) return { ...known, dex } as Pokemon;
+    const base = baseOf(number);
+    const look = number > SHINY ? 'shiny/' : '';
     return this.ask(String(number), field, async () => {
-      const [data, species, sprite] = await Promise.all([this.get(`${API}/pokemon/${number}`), this.get(`${API}/pokemon-species/${number}`), this.sprite(`${number}`)]);
+      const [data, species, sprite] = await Promise.all([this.get(`${API}/pokemon/${base}`), this.get(`${API}/pokemon-species/${dex}`), this.sprite(`${look}${base}`)]);
       const { types, stats, sprites } = pokemonSchema.parse(await data.json());
       const { names, gender_rate } = speciesSchema.parse(await species.json());
-      const name = names.find(({ language }) => language.name === 'en')?.name;
+      const name = REGIONAL.get(base)?.name ?? names.find(({ language }) => language.name === 'en')?.name;
       if (!name) throw new Error('Isi tidak sesuai');
       const found: Pokemon = {
-        number, name, types: types.map(({ type }) => type.name), stats: stats.map((stat) => stat.base_stat), genders: gendersOf(gender_rate), sprite,
-        sprite_female: sprites.front_female ? await this.sprite(`female/${number}`) : null,
+        number, dex, name: look ? `Shiny ${name}` : name, types: types.map(({ type }) => type.name), stats: stats.map((stat) => stat.base_stat), genders: gendersOf(gender_rate), sprite,
+        sprite_female: sprites.front_female ? await this.femaleSprite(`${look}female/${base}`) : null,
       };
-      const { sprite_female: spriteFemale, ...rest } = found;
+      const { sprite_female: spriteFemale, dex: _dex, ...rest } = found;
       await this.db.insert(pokemon).values({ ...rest, spriteFemale }).onConflictDoNothing();
       return found;
     });
@@ -79,6 +85,16 @@ export class PokedexService {
     const bytes = Buffer.from(await (await this.get(`${SPRITES}/${path}.png`)).arrayBuffer());
     if (bytes.length > MAX_SPRITE || !bytes.subarray(0, 4).equals(PNG)) throw new Error('Isi tidak sesuai');
     return `data:image/png;base64,${bytes.toString('base64')}`;
+  }
+
+  /** PokeAPI kadang menyebut sprite betina yang berkasnya tidak ada, misalnya Hisuian Lilligant. Yang dipakai lalu sprite biasanya. */
+  private async femaleSprite(path: string) {
+    try {
+      return await this.sprite(path);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'HTTP 404') return null;
+      throw error;
+    }
   }
 
   private async get(url: string) {

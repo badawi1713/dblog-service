@@ -21,9 +21,9 @@ export class TeamController {
   }
 }
 
-const numberPipe = new ZodPipe(z.string().regex(/^\d{1,4}$/).transform(Number).pipe(pokemonNumber));
+const numberPipe = new ZodPipe(z.string().regex(/^\d{1,5}$/).transform(Number).pipe(pokemonNumber));
 
-/** Terbuka untuk pengunjung, karena form Mading memakainya. Tiap nomor hanya sekali diambil dari PokeAPI, jadi paling banyak 1025 kali. */
+/** Terbuka untuk pengunjung, karena form Mading memakainya. Tiap nomor hanya sekali diambil dari PokeAPI, jadi jumlahnya terbatas. */
 @Controller('pokedex')
 export class PokedexController {
   constructor(@Inject(PokedexService) private readonly pokedex: PokedexService) {}

@@ -6,6 +6,7 @@ import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { TEAM_SIZE, teamMembers } from '../database/schema.js';
 import { type Pokemon, type PokemonGender, PokedexService } from './pokedex.service.js';
+import { dexOf } from './regional.js';
 import type { CreateMember, ReplaceMember } from './team.dto.js';
 
 const notDeleted = isNull(teamMembers.deletedAt);
@@ -47,14 +48,15 @@ export class TeamService {
     return (await this.list()).map(forPublic);
   }
 
-  list(tx: Executor = this.db) {
-    return tx.select(columns).from(teamMembers).where(notDeleted).orderBy(asc(teamMembers.position)).limit(TEAM_SIZE);
+  async list(tx: Executor = this.db) {
+    const rows = await tx.select(columns).from(teamMembers).where(notDeleted).orderBy(asc(teamMembers.position)).limit(TEAM_SIZE);
+    return rows.map((row) => ({ ...row, dex: dexOf(row.number) }));
   }
 
   async get(id: string, tx: Executor = this.db) {
     const [row] = await tx.select(columns).from(teamMembers).where(and(notDeleted, eq(teamMembers.id, id)));
     if (!row) throw new NotFoundException();
-    return row;
+    return { ...row, dex: dexOf(row.number) };
   }
 
   async create(input: CreateMember, ctx: AuditContext) {

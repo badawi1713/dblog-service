@@ -198,7 +198,7 @@ export const experiences = pgTable('experiences', {
 export const POKEMON_GENDERS = ['male', 'female', 'none'] as const;
 /** Pokémon yang pernah dipilih, disalin sekali dari PokeAPI. Dipakai tim, catatan Mading, dan isi Log, jadi gambarnya tetap ada walau PokeAPI mati. */
 export const pokemon = pgTable('pokemon', {
-  /** Nomor National Dex. */
+  /** Nomor di PokeAPI, ditambah 20000 untuk versi shiny. Lihat team/regional.ts. */
   number: smallint().primaryKey(),
   name: text().notNull(),
   types: text().array().notNull(),
@@ -211,7 +211,7 @@ export const pokemon = pgTable('pokemon', {
   /** Hanya ada kalau betinanya berbeda rupa. */
   spriteFemale: text('sprite_female'),
   createdAt: at('created_at').notNull().defaultNow(),
-}, (t) => [check('pokemon_stats_check', sql`cardinality(${t.stats}) = 6`), check('pokemon_number_check', sql`${t.number} between 1 and 1025`)]);
+}, (t) => [check('pokemon_stats_check', sql`cardinality(${t.stats}) = 6`), check('pokemon_number_check', sql`${t.number} between 1 and 32000`)]);
 
 export const TEAM_SIZE = 6;
 /** Tim Pokémon pemilik di halaman Profil. Datanya disalin dari PokeAPI saat dipilih, termasuk sprite-nya sebagai data URI. */
@@ -219,7 +219,7 @@ export const teamMembers = pgTable('team_members', {
   id: id(),
   /** Urutan 1 sampai 6. Nilai negatif hanya ada di tengah transaksi yang menukar dua tempat. */
   position: smallint().notNull(),
-  /** Nomor National Dex. */
+  /** Sama seperti nomor di tabel pokemon. */
   number: smallint().notNull(),
   name: text().notNull(),
   types: text().array().notNull(),
