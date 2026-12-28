@@ -5,6 +5,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build && pnpm prune --prod
+# Izin berkas ikut terbawa dari komputer yang membangun. Tanpa ini, berkas 600 tidak terbaca oleh pengguna node.
+RUN chmod -R a+rX package.json drizzle dist
 
 FROM node:24.24-alpine
 ENV NODE_ENV=production MEDIA_DIR=/data/media
