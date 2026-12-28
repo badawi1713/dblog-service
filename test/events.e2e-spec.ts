@@ -44,6 +44,26 @@ describe('events', () => {
     expect(await titles('/events/upcoming')).toEqual(['Berlangsung', 'Hari ini', 'Hari 3', 'Hari 5']);
   });
 
+  it('ulang tahun pemilik muncul tiap tahun, tanpa tahun lahir dan tanpa bisa diedit sebagai acara', async () => {
+    const save = (input: object) => api('put', '/admin/profile').set('Cookie', cookie).set('Origin', ORIGIN).send({ name: 'Budi', ...input }).expect(200);
+    const profile = (await save({ birth_date: '1990-06-15' })).body.data;
+    for (const year of [2027, 2028]) {
+      const { body, text } = await api('get', `/events?from=${year}-06-01&to=${year}-06-30`).expect(200);
+      expect(body.data).toEqual([{ id: `ulang-tahun-${year}`, title: 'Ulang Tahun Budi', kind: 'ulang-tahun', starts_on: `${year}-06-15`, ends_on: `${year}-06-15`, start_time: null, note: '' }]);
+      expect(text).not.toContain('1990');
+    }
+    expect(await titles('/events?from=2028-05-20&to=2028-06-15')).toEqual(['Ulang Tahun Budi']);
+    expect(await titles('/events?from=2027-07-01&to=2027-07-31')).toEqual([]);
+    expect(await titles('/events/upcoming')).toEqual(['Ulang Tahun Budi']);
+    expect((await admin('get', '?from=2027-06-01&to=2027-06-30').expect(200)).body.data).toEqual([]);
+
+    const moved = (await save({ birth_date: `1990-${inDays(0).slice(5).replace('02-29', '02-28')}`, updated_at: profile.updated_at })).body.data;
+    await admin('post').send({ ...event, title: 'Besok', starts_on: inDays(1), ends_on: inDays(1) }).expect(201);
+    expect(await titles('/events/upcoming')).toEqual(expect.arrayContaining(['Ulang Tahun Budi', 'Besok']));
+    await save({ birth_date: null, updated_at: moved.updated_at });
+    expect(await titles('/events/upcoming')).toEqual(['Besok']);
+  });
+
   it('bisa diedit dan dihapus, dan menolak versi lama', async () => {
     const { id, updated_at } = (await admin('post').send(event).expect(201)).body.data;
     await admin('put', `/${id}`).send({ ...event, title: 'Reuni SMA', updated_at }).expect(200);

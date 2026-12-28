@@ -1,9 +1,9 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import { type AuditContext, AuditService, changesOf, type Executor } from '../audit/audit.service.js';
 import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
-import { events } from '../database/schema.js';
+import { events, profile } from '../database/schema.js';
 import type { CreateEvent, Range, ReplaceEvent } from './events.dto.js';
 
 const notDeleted = isNull(events.deletedAt);
@@ -13,6 +13,10 @@ const columns = {
 };
 const adminColumns = { ...columns, created_at: events.createdAt, created_by: whoOf(events.createdBy), updated_by: whoOf(events.updatedBy), updated_at: events.updatedAt };
 const byDate = [asc(events.startsOn), sql`${events.startTime} asc nulls first`, asc(events.title)];
+const today = sql`(now() at time zone 'Asia/Jakarta')::date`;
+/** Urutannya sama dengan byDate. Yang tanpa jam didahulukan. */
+const inOrder = <T extends { starts_on: string; start_time: string | null }>(list: T[]) =>
+  list.toSorted((a, b) => `${a.starts_on} ${a.start_time ?? ''}`.localeCompare(`${b.starts_on} ${b.start_time ?? ''}`));
 /** Acara yang bersinggungan dengan rentang: mulai sebelum rentangnya habis dan selesai setelah rentangnya mulai. */
 const within = ({ from, to }: Range) => and(notDeleted, lte(events.startsOn, to), gte(events.endsOn, from));
 
@@ -20,15 +24,38 @@ const within = ({ from, to }: Range) => and(notDeleted, lte(events.startsOn, to)
 export class EventsService {
   constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService) {}
 
-  listPublic(range: Range) {
-    return this.db.select(columns).from(events).where(within(range)).orderBy(...byDate).limit(500);
+  async listPublic(range: Range) {
+    const [rows, birthdays] = await Promise.all([
+      this.db.select(columns).from(events).where(within(range)).orderBy(...byDate).limit(500),
+      this.birthdays(sql`${range.from}::date`, sql`${range.to}::date`),
+    ]);
+    return inOrder([...rows, ...birthdays]);
   }
 
   /** Yang sedang berlangsung ikut dihitung sampai hari terakhirnya, menurut tanggal WIB. */
-  upcoming() {
-    return this.db.select(columns).from(events)
-      .where(and(notDeleted, gte(events.endsOn, sql`(now() at time zone 'Asia/Jakarta')::date`)))
-      .orderBy(...byDate).limit(4);
+  async upcoming() {
+    const [rows, birthdays] = await Promise.all([
+      this.db.select(columns).from(events).where(and(notDeleted, gte(events.endsOn, today))).orderBy(...byDate).limit(4),
+      this.birthdays(today, sql`${today} + 366`),
+    ]);
+    return inOrder([...rows, ...birthdays.slice(0, 1)]).slice(0, 4);
+  }
+
+  /**
+   * Ulang tahun pemilik, dihitung dari profil dan tidak disimpan sebagai acara, jadi selalu ikut kalau tanggalnya diganti.
+   * generate_series membuat satu baris per tahun dalam rentang, lalu tanggal lahirnya digeser ke tahun itu.
+   */
+  private async birthdays(from: SQL, to: SQL) {
+    const { rows } = await this.db.execute<{ name: string; day: string }>(sql`
+      select name, to_char(day, 'YYYY-MM-DD') as day
+      from ${profile}
+      cross join generate_series(extract(year from ${from})::int, extract(year from ${to})::int) as year
+      cross join lateral (select (birth_date + make_interval(years => year - extract(year from birth_date)::int))::date as day) as birthday
+      where day between ${from} and ${to} and day > birth_date
+      order by day`);
+    return rows.map(({ name, day }) => ({
+      id: `ulang-tahun-${day.slice(0, 4)}`, title: `Ulang Tahun ${name}`, kind: 'ulang-tahun' as const, starts_on: day, ends_on: day, start_time: null, note: '',
+    }));
   }
 
   listAdmin(range: Range) {

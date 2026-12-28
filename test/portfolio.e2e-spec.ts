@@ -65,13 +65,14 @@ describe('portfolio', () => {
       const first = (await admin('put', '/profile').send({ name: 'A', birth_date: born(-2) }).expect(200)).body.data;
       expect(first).toMatchObject({ birth_date: born(-2), age: 30 });
       const visitor = await api('get', '/profile').expect(200);
-      expect(visitor.body.data.age).toBe(30);
+      expect(visitor.body.data).toMatchObject({ age: 30, zodiac: first.zodiac });
+      expect(first.zodiac).toEqual(expect.any(String));
       expect(visitor.text).not.toContain('birth');
       expect(visitor.text).not.toContain(born(-2));
       const second = (await admin('put', '/profile').send({ name: 'A', birth_date: born(2), updated_at: first.updated_at }).expect(200)).body.data;
       expect(second.age).toBe(29);
       await admin('put', '/profile').send({ name: 'A', birth_date: '2999-01-01', updated_at: second.updated_at }).expect(422);
-      expect((await admin('put', '/profile').send({ name: 'A', updated_at: second.updated_at }).expect(200)).body.data).toMatchObject({ birth_date: null, age: null });
+      expect((await admin('put', '/profile').send({ name: 'A', updated_at: second.updated_at }).expect(200)).body.data).toMatchObject({ birth_date: null, age: null, zodiac: null });
     });
 
     it.each(['javascript:alert(1)', 'data:text/html,x', 'contoh.com', 'mailto:', 'https://'])('menolak tautan %s', async (url) => {

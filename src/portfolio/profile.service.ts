@@ -6,6 +6,7 @@ import { DB, type Database } from '../database/database.module.js';
 import { media, profile } from '../database/schema.js';
 import { assertImage } from '../media/assert-image.js';
 import type { ProfileInput } from './portfolio.dto.js';
+import { zodiacOf } from './zodiac.js';
 
 type Profile = NonNullable<Awaited<ReturnType<ProfileService['get']>>>;
 const audited = ({ name, headline, greeting, favorite, intro, about_md, skills, links, photo, birth_date }: Profile) => ({
@@ -16,7 +17,7 @@ const audited = ({ name, headline, greeting, favorite, intro, about_md, skills, 
 export class ProfileService {
   constructor(@Inject(DB) private readonly db: Database, @Inject(AuditService) private readonly audit: AuditService) {}
 
-  /** Untuk pengunjung: umurnya ada, tanggal lahirnya tidak. */
+  /** Untuk pengunjung: umur dan zodiaknya ada, tanggal lahirnya tidak. Hari dan bulannya tampil sebagai ulang tahun di kalender Mading. */
   async getPublic() {
     const row = await this.get();
     if (!row) return null;
@@ -43,7 +44,7 @@ export class ProfileService {
       updated_by: whoOf(profile.updatedBy),
       updated_at: profile.updatedAt,
     }).from(profile).leftJoin(media, and(eq(media.id, profile.photoId), isNull(media.deletedAt)));
-    return row ?? null;
+    return row ? { ...row, zodiac: row.birth_date ? zodiacOf(row.birth_date) : null } : null;
   }
 
   save(input: ProfileInput, ctx: AuditContext) {
