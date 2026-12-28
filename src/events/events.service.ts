@@ -46,15 +46,15 @@ export class EventsService {
    * generate_series membuat satu baris per tahun dalam rentang, lalu tanggal lahirnya digeser ke tahun itu.
    */
   private async birthdays(from: SQL, to: SQL) {
-    const { rows } = await this.db.execute<{ name: string; day: string }>(sql`
-      select name, to_char(day, 'YYYY-MM-DD') as day
+    const { rows } = await this.db.execute<{ day: string }>(sql`
+      select to_char(day, 'YYYY-MM-DD') as day
       from ${profile}
       cross join generate_series(extract(year from ${from})::int, extract(year from ${to})::int) as year
       cross join lateral (select (birth_date + make_interval(years => year - extract(year from birth_date)::int))::date as day) as birthday
       where day between ${from} and ${to} and day > birth_date
       order by day`);
-    return rows.map(({ name, day }) => ({
-      id: `ulang-tahun-${day.slice(0, 4)}`, title: `Ulang Tahun ${name}`, kind: 'ulang-tahun' as const, starts_on: day, ends_on: day, start_time: null, note: '',
+    return rows.map(({ day }) => ({
+      id: `ulang-tahun-${day.slice(0, 4)}`, title: 'Ulang Tahun Admin', kind: 'ulang-tahun' as const, starts_on: day, ends_on: day, start_time: null, note: '',
     }));
   }
 

@@ -49,17 +49,17 @@ describe('events', () => {
     const profile = (await save({ birth_date: '1990-06-15' })).body.data;
     for (const year of [2027, 2028]) {
       const { body, text } = await api('get', `/events?from=${year}-06-01&to=${year}-06-30`).expect(200);
-      expect(body.data).toEqual([{ id: `ulang-tahun-${year}`, title: 'Ulang Tahun Budi', kind: 'ulang-tahun', starts_on: `${year}-06-15`, ends_on: `${year}-06-15`, start_time: null, note: '' }]);
+      expect(body.data).toEqual([{ id: `ulang-tahun-${year}`, title: 'Ulang Tahun Admin', kind: 'ulang-tahun', starts_on: `${year}-06-15`, ends_on: `${year}-06-15`, start_time: null, note: '' }]);
       expect(text).not.toContain('1990');
     }
-    expect(await titles('/events?from=2028-05-20&to=2028-06-15')).toEqual(['Ulang Tahun Budi']);
+    expect(await titles('/events?from=2028-05-20&to=2028-06-15')).toEqual(['Ulang Tahun Admin']);
     expect(await titles('/events?from=2027-07-01&to=2027-07-31')).toEqual([]);
-    expect(await titles('/events/upcoming')).toEqual(['Ulang Tahun Budi']);
+    expect(await titles('/events/upcoming')).toEqual(['Ulang Tahun Admin']);
     expect((await admin('get', '?from=2027-06-01&to=2027-06-30').expect(200)).body.data).toEqual([]);
 
     const moved = (await save({ birth_date: `1990-${inDays(0).slice(5).replace('02-29', '02-28')}`, updated_at: profile.updated_at })).body.data;
     await admin('post').send({ ...event, title: 'Besok', starts_on: inDays(1), ends_on: inDays(1) }).expect(201);
-    expect(await titles('/events/upcoming')).toEqual(expect.arrayContaining(['Ulang Tahun Budi', 'Besok']));
+    expect(await titles('/events/upcoming')).toEqual(expect.arrayContaining(['Ulang Tahun Admin', 'Besok']));
     await save({ birth_date: null, updated_at: moved.updated_at });
     expect(await titles('/events/upcoming')).toEqual(['Besok']);
   });
