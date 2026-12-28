@@ -36,6 +36,10 @@ export class EntriesService {
     return forPublic(this.found(await this.repo.findPublicBySlug(slug)));
   }
 
+  async onThisDay(date: string) {
+    return (await this.repo.onThisDay(date)).map(forPublic);
+  }
+
   async getAdmin(id: string) {
     return this.found(await this.repo.findById(id));
   }

@@ -28,8 +28,18 @@ pnpm start:dev            # http://localhost:4000
 | Rentang tanggal yang bisa memakai indeks | `list` |
 | Pencarian teks penuh dan `ts_rank` | `list` |
 | `GROUP BY` dan `count` | `publicTags`, `publicMonths` |
+| Membandingkan pasangan kolom untuk tetangga | `neighbors` |
 | Upsert `ON CONFLICT` | `setTags`, `AuthService.isLocked` |
 | `FOR UPDATE` dan penguncian optimistis | `EntriesService.update` |
+
+Query agregasi ada di `src/recap/recap.repository.ts`:
+
+| Konsep | Di mana |
+|---|---|
+| Deretan tanggal tanpa bolong dengan `row_number()` | `longestStreak` |
+| `unnest ... WITH ORDINALITY` untuk menjumlah isi array | `codingByHour` |
+| `DISTINCT ON` dan window function | `photos` |
+| `array_agg` | `days` |
 
 Lihat rencana eksekusinya dengan `EXPLAIN ANALYZE` di depan query.
 
@@ -54,6 +64,10 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | GET | `/health` | publik |
 | GET | `/entries?page&per_page&category&tag&month&search&gallery` | publik |
 | GET | `/entries/:slug` | publik |
+| GET | `/entries/:slug/neighbors` | publik, catatan sebelum dan sesudahnya di kategori yang sama |
+| GET | `/on-this-day?date=YYYY-MM-DD` | publik, catatan di tanggal yang sama dari tahun sebelumnya |
+| GET | `/recap`, `/recap/:year` | publik, tahun yang punya catatan dan rekapnya |
+| GET | `/gym-progress` | publik, set terberat per latihan untuk tiap gerakan, dibaca dari isi catatan gym |
 | GET | `/profile`, `/experiences` | publik |
 | GET | `/projects`, `/projects/:slug` | publik |
 | GET | `/tags`, `/archive-months`, `/categories` | publik |
@@ -104,4 +118,4 @@ Dashboard Umami tidak terbuka ke internet. Dari komputermu jalankan `ssh -L 3001
 
 Email untuk admin saat ada catatan Mading yang perlu direview: buat [sandi aplikasi](https://myaccount.google.com/apppasswords) di akun Gmail pengirim, lalu jalankan `deploy/atur-email.sh user@server` dari komputermu. Skripnya mengisi `.env` server, menyalakan ulang API, dan mengirim email percobaan. Tanpa pengaturan ini tidak ada email yang dikirim.
 
-Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Salin hasilnya ke luar server dalam keadaan terenkripsi.
+Backup harian: `15 3 * * * /path/backend/deploy/backup.sh`. Hasilnya masih di server yang sama, jadi salin ke komputermu dengan `deploy/ambil-backup.sh user@server`. Skripnya mengecek SHA-256 tiap berkas, menyimpannya 90 hari di `~/Backups/db-log`, dan menolak jalan kalau FileVault mati.

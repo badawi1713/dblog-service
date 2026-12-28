@@ -59,6 +59,8 @@ const summary = {
   tags: tagList.as('tag_list'),
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
 };
+const bodyStart = sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})`;
+const withPreview = <T extends { excerpt: string; body_start: string }>({ body_start, ...row }: T) => ({ ...row, preview: previewOf(row.excerpt, body_start) });
 const detail = { ...summary, body_md: entries.bodyMd };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
@@ -95,17 +97,45 @@ export class EntriesRepository {
     if (query) order.unshift(sql`ts_rank(${entries.search}, ${query}) desc`);
 
     const [rows, [total]] = await Promise.all([
-      this.db.select({ ...summary, body_start: sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})` }).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).where(where)
+      this.db.select({ ...summary, body_start: bodyStart }).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).where(where)
         .orderBy(...order).limit(filter.per_page).offset((filter.page - 1) * filter.per_page),
       this.db.select({ value: count() }).from(entries).innerJoin(categories, ownCategory).where(where),
     ]);
-    return { rows: rows.map(({ body_start, ...row }) => ({ ...row, preview: previewOf(row.excerpt, body_start) })), total: total!.value };
+    return { rows: rows.map(withPreview), total: total!.value };
   }
 
   async findPublicBySlug(slug: string) {
     const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
       .where(and(isPublic, eq(entries.slug, slug)));
     return row ?? null;
+  }
+
+  /**
+   * Catatan publik tepat sebelum dan sesudah catatan ini, di kategori yang sama. Tanpa batas kategori, hampir semua
+   * tetangganya adalah catatan ngoding otomatis. Perbandingan pasangan (tanggal, nomor) memakai urutan
+   * yang sama dengan daftar Log, dan LIMIT 1 cukup membaca satu baris dari indeksnya.
+   */
+  async neighbors(slug: string) {
+    const beside = async (older: boolean) => {
+      const { rows } = await this.db.execute<{ slug: string; title: string; entry_date: string }>(sql`
+        select e.slug, e.title, to_char(e.entry_date, 'YYYY-MM-DD') as entry_date
+        from entries e, entries own
+        where own.slug = ${slug} and own.status = 'publik' and own.deleted_at is null
+          and e.status = 'publik' and e.deleted_at is null and e.category_id = own.category_id
+          and (e.entry_date, e.number) ${older ? sql`<` : sql`>`} (own.entry_date, own.number)
+        order by e.entry_date ${older ? sql`desc` : sql`asc`}, e.number ${older ? sql`desc` : sql`asc`} limit 1`);
+      return rows[0] ?? null;
+    };
+    const [older, newer] = await Promise.all([beside(true), beside(false)]);
+    return { older, newer };
+  }
+
+  /** Catatan publik di tanggal dan bulan yang sama, dari tahun-tahun sebelum `date`. */
+  async onThisDay(date: string) {
+    const rows = await this.db.select({ ...summary, body_start: bodyStart }).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
+      .where(and(isPublic, sql`to_char(${entries.entryDate}, 'MM-DD') = ${date.slice(5)}`, sql`${entries.entryDate} < ${date}::date`))
+      .orderBy(desc(entries.entryDate), desc(entries.number)).limit(6);
+    return rows.map(withPreview);
   }
 
   async findById(id: string, tx: Executor = this.db) {

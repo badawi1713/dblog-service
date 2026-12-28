@@ -20,6 +20,8 @@ export const publicListSchema = z.object({
 });
 export type PublicListQuery = z.infer<typeof publicListSchema>;
 
+export const onThisDaySchema = z.object({ date: z.iso.date('Tulis tanggal sebagai YYYY-MM-DD.') });
+
 export const adminListSchema = z.object({ ...page, ...filters, status: z.enum(STATUSES).optional() });
 export type AdminListQuery = z.infer<typeof adminListSchema>;
 
