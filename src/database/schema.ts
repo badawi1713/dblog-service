@@ -226,7 +226,7 @@ export const events = pgTable('events', {
 ]);
 
 export const NOTE_STATUSES = ['menunggu', 'tampil', 'ditolak'] as const;
-export const NOTE_COLORS = ['kuning', 'merah-muda', 'biru', 'hijau', 'ungu', 'persik'] as const;
+export const NOTE_COLORS = ['kuning', 'merah-muda', 'biru', 'hijau', 'ungu', 'persik', 'putih', 'abu-abu'] as const;
 export const noteStatus = pgEnum('note_status', NOTE_STATUSES);
 
 /** Catatan tempel dari pengunjung. Baru tampil setelah disetujui admin. */

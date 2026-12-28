@@ -235,6 +235,11 @@ describe('papan', () => {
     });
   });
 
+  it('menerima warna netral dan menolak warna di luar daftar', async () => {
+    for (const color of ['putih', 'abu-abu']) expect((await admin('post').send({ name: '', body: 'Netral', color }).expect(201)).body.data.color).toBe(color);
+    await admin('post').send({ name: '', body: 'Netral', color: 'hitam' }).expect(422);
+  });
+
   it('admin bisa menempel tanpa batas harian, dan endpoint admin butuh sesi', async () => {
     for (const body of ['Satu', 'Dua']) await admin('post').send({ name: 'Dzaky', body, color: 'ungu' }).expect(201);
     expect((await shown()).map((n: { body: string; by_admin: boolean }) => [n.body, n.by_admin])).toEqual([['Dua', true], ['Satu', true]]);
