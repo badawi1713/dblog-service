@@ -6,6 +6,10 @@ describe('previewOf', () => {
     expect(previewOf('', '')).toBe('');
   });
 
+  it('membuang tanda stabilo, tapi tidak menyentuh == biasa', () => {
+    expect(previewOf('', 'Ini =={pink}sangat **penting**== dan ==ini== juga, a == b')).toBe('Ini sangat penting dan ini juga, a == b');
+  });
+
   it('meringkas daftar latihan menjadi nama-namanya, walau cuplikannya ada', () => {
     expect(previewOf('2 latihan', '## Latihan\n\n- **Leg Press (Machine):** 3 set\n- **Goblet Squat:** 3 set, 15 kg')).toBe('Leg Press (Machine), Goblet Squat');
   });
