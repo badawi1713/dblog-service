@@ -10,6 +10,17 @@ describe('previewOf', () => {
     expect(previewOf('', 'Ini =={pink}sangat **penting**== dan ==ini== juga, a == b')).toBe('Ini sangat penting dan ini juga, a == b');
   });
 
+  it.each([
+    ['di dalam kode', 'Pakai `a==b` atau `==c==` saja', 'Pakai a==b atau ==c== saja'],
+    ['di-escape', '\\==bukan stabilo==', '==bukan stabilo=='],
+  ])('membiarkan == yang %s', (_, body, expected) => {
+    expect(previewOf('', body)).toBe(expected);
+  });
+
+  it('membuang stabilo di tengah kata, sama seperti di halaman catatan', () => {
+    expect(previewOf('', 'men==coba==kan')).toBe('mencobakan');
+  });
+
   it('meringkas daftar latihan menjadi nama-namanya, walau cuplikannya ada', () => {
     expect(previewOf('2 latihan', '## Latihan\n\n- **Leg Press (Machine):** 3 set\n- **Goblet Squat:** 3 set, 15 kg')).toBe('Leg Press (Machine), Goblet Squat');
   });

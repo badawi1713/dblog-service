@@ -10,7 +10,8 @@ const plain = (markdown: string) => markdown
   .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
   .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
   .replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ x]\]\s+)?|\d+[.)]\s+|([-*_]\s*){3,}$|\|?[\s:|-]+\|[\s:|-]*$)/gm, '')
-  .replace(/==(?:\{(?:kuning|hijau|biru|pink)\})?(?=[^\s=])((?:(?!==)[^\n])*[^\s=])==(?!=)/g, '$1')
+  // Kode dan tanda yang di-escape dilewati lebih dulu. Aturan stabilonya harus sama dengan HIGHLIGHT di frontend/src/lib/markdown.ts.
+  .replace(/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|\\[^\w\s]|==(?:\{(?:kuning|hijau|biru|pink)\})?(?=[^\s=])((?:(?!==)[^\n])*[^\s=])==(?!=)/g, (match: string, _ticks: string | undefined, marked: string | undefined) => marked ?? match)
   .replace(/\*\*|__|~~|`|\*(?=\S)|(?<=\S)\*|(?<!\w)_|_(?!\w)/g, '')
   .replace(/\|/g, ' ')
   .replace(/\\([^\w\s])/g, '$1')
