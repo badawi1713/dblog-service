@@ -1,0 +1,102 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
+import { createApp } from './create-app.js';
+
+const MISSING = '0190c3e2-7b1a-7c4e-9a51-3f2d8e6b1a00';
+
+describe('books', () => {
+  let app: NestExpressApplication;
+  let cookie: string;
+
+  beforeEach(async () => {
+    app = await createApp();
+    await resetDatabase(app);
+    cookie = await loginAsAdmin(app);
+  });
+  afterEach(() => app.close());
+
+  type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
+  const api = (method: Method, path: string) => request(app.getHttpServer())[method](`/api/v1${path}`);
+  const admin = (method: Method, path: string) => api(method, `/admin${path}`).set('Cookie', cookie).set('Origin', ORIGIN);
+  const add = async (body: object = {}) => (await admin('post', '/books').send({ title: 'Laskar Pelangi', pages: 300, ...body }).expect(201)).body.data;
+  const note = (book_id: string | null, pages_read: number | null, body: object = {}) =>
+    admin('post', '/entries').send({ title: 'Baca', category: 'gym', entry_date: '2027-01-02', status: 'publik', book_id, pages_read, ...body });
+  const progress = async (id: string) => (await admin('get', `/books/${id}`).expect(200)).body.data.read;
+
+  it('menolak semua endpoint tanpa sesi', async () => {
+    const paths: [Method, string][] = [['get', ''], ['post', ''], ['get', `/${MISSING}`], ['put', `/${MISSING}`], ['delete', `/${MISSING}`]];
+    for (const [method, path] of paths) await api(method, `/admin/books${path}`).set('Origin', ORIGIN).expect(401);
+  });
+
+  it('menjumlah halaman dari semua catatan, dan tiap catatan menunjukkan progres sampai hari itu', async () => {
+    const book = await add({ author: 'Andrea Hirata' });
+    expect(book).toMatchObject({ author: 'Andrea Hirata', pages: 300, read: 0, entry_count: 0, last_read_on: null });
+    // Ditulis tidak urut tanggal, dan satu di antaranya privat.
+    await note(book.id, 50, { title: 'Hari kedua', entry_date: '2027-01-02' }).expect(201);
+    await note(book.id, 20, { title: 'Hari pertama', entry_date: '2027-01-01', status: 'privat' }).expect(201);
+    const { body } = await api('get', '/entries/hari-kedua').expect(200);
+    expect(body.data).toMatchObject({ pages_read: 50, book: { title: 'Laskar Pelangi', author: 'Andrea Hirata', pages: 300, read: 70 } });
+    const [row] = (await admin('get', '/books').expect(200)).body.data;
+    expect(row).toMatchObject({ read: 70, entry_count: 2, last_read_on: '2027-01-02' });
+  });
+
+  it('catatan tanpa buku tetap seperti biasa, dan buku serta halamannya harus diisi bersama', async () => {
+    expect((await note(null, null).expect(201)).body.data).toMatchObject({ book: null, pages_read: null });
+    const book = await add();
+    expect((await note(book.id, null).expect(422)).body.error.details.pages_read).toBeDefined();
+    expect((await note(null, 10).expect(422)).body.error.details.book_id).toBeDefined();
+    expect((await note(MISSING, 10).expect(422)).body.error.details.book_id).toBeDefined();
+    for (const pages of [0, -1, 1.5, '10']) await note(book.id, pages as number).expect(422);
+  });
+
+  it('menolak bacaan yang melebihi tebal buku, juga saat dua catatan disimpan bersamaan', async () => {
+    const book = await add({ pages: 100 });
+    const first = (await note(book.id, 60).expect(201)).body.data;
+    expect((await note(book.id, 41).expect(422)).body.error.details.pages_read[0]).toContain('40 halaman');
+
+    const both = await Promise.all([note(book.id, 30), note(book.id, 30)]);
+    expect(both.map(({ status }) => status).sort((a, b) => a - b)).toEqual([201, 422]);
+    expect(await progress(book.id)).toBe(90);
+
+    // Catatan yang diedit tidak menghitung halamannya sendiri dua kali.
+    const edited = (await admin('patch', `/entries/${first.id}`).send({ pages_read: 70, updated_at: first.updated_at }).expect(200)).body.data;
+    expect(await progress(book.id)).toBe(100);
+    await admin('patch', `/entries/${first.id}`).send({ pages_read: 71, updated_at: edited.updated_at }).expect(422);
+    expect((await note(book.id, 1).expect(422)).body.error.details.pages_read[0]).toContain('selesai');
+
+    await admin('delete', `/entries/${first.id}`).expect(204);
+    expect(await progress(book.id)).toBe(30);
+  });
+
+  it('buku bisa dilepas dari catatan', async () => {
+    const book = await add();
+    const entry = (await note(book.id, 10).expect(201)).body.data;
+    await admin('patch', `/entries/${entry.id}`).send({ book_id: null, updated_at: entry.updated_at }).expect(422);
+    const { body } = await admin('patch', `/entries/${entry.id}`).send({ book_id: null, pages_read: null, updated_at: entry.updated_at }).expect(200);
+    expect(body.data).toMatchObject({ book: null, pages_read: null });
+    expect(await progress(book.id)).toBe(0);
+  });
+
+  it('menjaga judul kembar, tebal yang terlalu kecil, perubahan bentrok, dan buku yang masih dipakai', async () => {
+    const book = await add();
+    expect((await admin('post', '/books').send({ title: 'laskar pelangi', pages: 1 }).expect(422)).body.error.details.title).toBeDefined();
+    for (const pages of [0, 10_001, null]) expect((await admin('post', '/books').send({ title: 'x', pages }).expect(422)).body.error.details.pages).toBeDefined();
+    const entry = (await note(book.id, 120).expect(201)).body.data;
+
+    const put = (body: object) => admin('put', `/books/${book.id}`).send({ title: book.title, author: '', pages: 300, updated_at: book.updated_at, ...body });
+    expect((await put({ pages: 119 }).expect(422)).body.error.details.pages[0]).toContain('120 halaman');
+    expect((await put({ pages: 120 }).expect(200)).body.data).toMatchObject({ pages: 120, read: 120 });
+    await put({ pages: 200 }).expect(409);
+
+    expect((await admin('delete', `/books/${book.id}`).expect(422)).body.error.details.delete[0]).toContain('1 catatan');
+    await admin('delete', `/entries/${entry.id}`).expect(204);
+    await admin('delete', `/books/${book.id}`).expect(204);
+    await admin('get', `/books/${book.id}`).expect(404);
+    // Judul buku yang sudah dihapus boleh dipakai lagi.
+    await add();
+    const activity = (await admin('get', '/activity?type=book').expect(200)).body.data;
+    expect(activity.map(({ action }: { action: string }) => action)).toEqual(['created', 'deleted', 'updated', 'created']);
+    expect(activity[0].subject).toBe('Laskar Pelangi');
+  });
+});

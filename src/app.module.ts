@@ -5,6 +5,7 @@ import { ActivityModule } from './audit/activity.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { OriginGuard } from './auth/origin.guard.js';
 import { BoardModule } from './board/board.module.js';
+import { BooksModule } from './books/books.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { ErrorFilter } from './common/error.filter.js';
 import { DailyHoursModule } from './daily-hours/daily-hours.module.js';
@@ -28,6 +29,7 @@ import { WeatherModule } from './weather/weather.module.js';
     DatabaseModule,
     AuthModule,
     CategoriesModule,
+    BooksModule,
     EntriesModule,
     MediaModule,
     PortfolioModule,

@@ -37,6 +37,9 @@ const fields = {
   calories: z.number('Tulis kalori sebagai angka.').int('Tulis kalori tanpa koma.').min(1, 'Kalorinya minimal 1.').max(10_000, 'Kalorinya maksimal 10.000.').nullable(),
   tags: z.array(z.string().trim().min(1, 'Ada tag yang kosong.').max(40, 'Tiap tag maksimal 40 karakter.').refine((name) => toSlug(name) !== '', 'Tag harus ada huruf Latin atau angkanya.')).max(10, 'Maksimal 10 tag.'),
   cover_id: z.uuid().nullable(),
+  // Keduanya diisi bersama. Diperiksa di EntriesService, karena PATCH boleh mengirim salah satunya saja.
+  book_id: z.uuid('Pilih bukunya dulu.').nullable(),
+  pages_read: z.number('Tulis jumlah halamannya sebagai angka.').int('Tulis jumlah halamannya tanpa koma.').min(1, 'Minimal 1 halaman.').max(10_000, 'Maksimal 10.000 halaman.').nullable(),
 };
 const slug = z.string().max(80, 'Slug maksimal 80 karakter.').regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug cuma boleh huruf kecil, angka, dan tanda hubung.');
 
@@ -49,6 +52,8 @@ export const createEntrySchema = z.strictObject({
   entry_time: fields.entry_time.default(null),
   calories: fields.calories.default(null),
   cover_id: fields.cover_id.default(null),
+  book_id: fields.book_id.default(null),
+  pages_read: fields.pages_read.default(null),
   slug: slug.optional(),
 });
 export type CreateEntry = z.infer<typeof createEntrySchema>;

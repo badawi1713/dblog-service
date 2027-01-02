@@ -85,6 +85,19 @@ export const categories = pgTable('categories', {
   uniqueIndex('categories_name_unique').on(sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`),
 ]);
 
+/** Satu baris per buku. Progresnya dijumlah dari `pages_read` semua catatannya, jadi tidak disimpan di sini. */
+export const books = pgTable('books', {
+  id: id(),
+  title: text().notNull(),
+  author: text().notNull().default(''),
+  pages: integer().notNull(),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('books_title_unique').on(sql`lower(${t.title})`).where(sql`${t.deletedAt} is null`),
+  check('books_pages_check', sql`${t.pages} between 1 and 10000`),
+]);
+
 export const entries = pgTable('entries', {
   id: id(),
   // Urutan dibuat, dipakai untuk mengurutkan catatan di tanggal yang sama. Nomor "No. 024" yang tampil dihitung dari tanggal, lihat entries.repository.ts.
@@ -100,6 +113,9 @@ export const entries = pgTable('entries', {
   entryTime: time('entry_time', { precision: 0 }),
   // Perkiraan kalori yang terbakar, dalam kkal.
   calories: integer(),
+  bookId: uuid('book_id').references(() => books.id),
+  /** Halaman yang dibaca di catatan ini saja, bukan nomor halaman terakhir. */
+  pagesRead: integer('pages_read'),
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.
@@ -115,6 +131,8 @@ export const entries = pgTable('entries', {
     .where(sql`${t.status} = 'publik' and ${t.deletedAt} is null`),
   index('entries_cover_id_index').on(t.coverId),
   index('entries_category_id_index').on(t.categoryId),
+  index('entries_book_id_index').on(t.bookId),
+  check('entries_book_pages_check', sql`(${t.bookId} is null) = (${t.pagesRead} is null) and ${t.pagesRead} > 0`),
   index('entries_search_index').using('gin', t.search),
 ]);
 

@@ -4,11 +4,11 @@ import { z } from 'zod';
 import { SessionGuard } from '../auth/session.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DB, type Database } from '../database/database.module.js';
-import { auditLogs, boardNotes, categories, entries, events, experiences, media, projects, teamMembers } from '../database/schema.js';
+import { auditLogs, boardNotes, books, categories, entries, events, experiences, media, projects, teamMembers } from '../database/schema.js';
 import { whoOf } from './who.js';
 
 const PER_PAGE = 30;
-const TYPES = ['entry', 'category', 'project', 'experience', 'profile', 'media', 'event', 'board_note', 'feedback', 'pokemon', 'user'] as const;
+const TYPES = ['entry', 'category', 'book', 'project', 'experience', 'profile', 'media', 'event', 'board_note', 'feedback', 'pokemon', 'user'] as const;
 
 const activityQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -22,6 +22,7 @@ const target = auditLogs.auditableId;
 const subject = sql<string | null>`case ${auditLogs.auditableType}
   when 'entry' then (select ${entries.title} from ${entries} where ${entries.id} = ${target})
   when 'category' then (select ${categories.name} from ${categories} where ${categories.id} = ${target})
+  when 'book' then (select ${books.title} from ${books} where ${books.id} = ${target})
   when 'project' then (select ${projects.title} from ${projects} where ${projects.id} = ${target})
   when 'experience' then (select ${experiences.role} || ', ' || ${experiences.company} from ${experiences} where ${experiences.id} = ${target})
   when 'media' then (select ${media.alt} from ${media} where ${media.id} = ${target})

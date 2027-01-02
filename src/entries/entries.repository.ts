@@ -3,7 +3,7 @@ import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'driz
 import type { Executor } from '../audit/audit.service.js';
 import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
-import { categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
+import { books, categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
 import { PREVIEW_SOURCE, previewOf } from './preview.js';
 import { toSlug } from './slug.js';
@@ -40,6 +40,16 @@ const publicNumber = sql<number | null>`case when ${sql.raw('"entries"."status"'
     and (e.entry_date, e.number) <= (${sql.raw('"entries"."entry_date"')}, ${sql.raw('"entries"."number"')})
 ) end`;
 
+/*
+ * Halaman yang sudah dibaca sampai catatan ini, memakai urutan (tanggal, nomor) yang sama dengan daftar Log.
+ * Catatan privat ikut dihitung, supaya progres bukunya benar. Yang terlihat publik hanya jumlah halamannya.
+ */
+const readSoFar = sql<number>`(
+  select coalesce(sum(e.pages_read), 0)::int from entries e
+  where e.book_id = ${sql.raw('"entries"."book_id"')} and e.deleted_at is null
+    and (e.entry_date, e.number) <= (${sql.raw('"entries"."entry_date"')}, ${sql.raw('"entries"."number"')})
+)`;
+
 const summary = {
   id: entries.id,
   number: publicNumber.as('public_number'),
@@ -57,13 +67,15 @@ const summary = {
   updated_by: whoOf(entries.updatedBy),
   updated_at: entries.updatedAt,
   tags: tagList.as('tag_list'),
+  pages_read: entries.pagesRead,
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
 };
 const bodyStart = sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})`;
 const withPreview = <T extends { excerpt: string; body_start: string }>({ body_start, ...row }: T) => ({ ...row, preview: previewOf(row.excerpt, body_start) });
-const detail = { ...summary, body_md: entries.bodyMd };
+const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, read: readSoFar } };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
+const ownBook = eq(books.id, entries.bookId);
 const ownCategory = eq(categories.id, entries.categoryId);
 const notDeleted = isNull(entries.deletedAt);
 /** Satu-satunya definisi "boleh dilihat publik". Semua jalur publik memakai syarat ini. */
@@ -105,7 +117,7 @@ export class EntriesRepository {
   }
 
   async findPublicBySlug(slug: string) {
-    const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
+    const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook)
       .where(and(isPublic, eq(entries.slug, slug)));
     return row ?? null;
   }
@@ -139,7 +151,7 @@ export class EntriesRepository {
   }
 
   async findById(id: string, tx: Executor = this.db) {
-    const [row] = await tx.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover)
+    const [row] = await tx.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook)
       .where(and(notDeleted, eq(entries.id, id)));
     return row ?? null;
   }

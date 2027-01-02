@@ -169,6 +169,13 @@
       "when": 1798460992201,
       "tag": "0023_pokemon_forms",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798847892183,
+      "tag": "0024_books",
+      "breakpoints": true
     }
   ]
 }

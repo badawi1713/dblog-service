@@ -30,6 +30,7 @@ pnpm start:dev            # http://localhost:4000
 | `GROUP BY` dan `count` | `publicTags`, `publicMonths` |
 | Membandingkan pasangan kolom untuk tetangga | `neighbors` |
 | Upsert `ON CONFLICT` | `setTags`, `AuthService.isLocked` |
+| Jumlah berjalan sampai satu baris | `readSoFar` |
 | `FOR UPDATE` dan penguncian optimistis | `EntriesService.update` |
 
 Query agregasi ada di `src/recap/recap.repository.ts`:
@@ -80,6 +81,8 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | GET, PATCH, DELETE | `/admin/entries/:id` | admin, PATCH wajib membawa `updated_at` |
 | GET, POST | `/admin/categories` | admin |
 | GET, PUT, DELETE | `/admin/categories/:id` | admin, kategori yang masih dipakai tidak bisa dihapus |
+| GET, POST | `/admin/books` | admin, progresnya dijumlah dari `pages_read` semua catatan |
+| GET, PUT, DELETE | `/admin/books/:id` | admin, buku yang masih dipakai catatan tidak bisa dihapus |
 | GET, PUT | `/admin/profile` | admin |
 | GET, POST | `/admin/projects` | admin |
 | POST | `/admin/experiences` | admin |
