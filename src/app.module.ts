@@ -14,6 +14,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { EntriesModule } from './entries/entries.module.js';
 import { EventsModule } from './events/events.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
+import { GoalsModule } from './goals/goals.module.js';
 import { GymModule } from './gym/gym.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MediaModule } from './media/media.module.js';
@@ -41,6 +42,7 @@ import { WeatherModule } from './weather/weather.module.js';
     GymModule,
     VisitorsModule,
     EventsModule,
+    GoalsModule,
     BoardModule,
     FeedbackModule,
     TeamModule,

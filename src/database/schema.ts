@@ -1,6 +1,6 @@
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
-  boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint,
+  bigint, boolean, check, customType, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, smallint,
   text, time, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -317,6 +317,30 @@ export const events = pgTable('events', {
 }, (t) => [
   check('events_period_check', sql`${t.endsOn} >= ${t.startsOn}`),
   index('events_period_index').on(t.startsOn, t.endsOn).where(sql`${t.deletedAt} is null`),
+]);
+
+/** Batas harga dan tabungan, dalam rupiah. Jauh di bawah batas angka bulat JavaScript. */
+export const MAX_RUPIAH = 1_000_000_000_000;
+
+/** Barang yang ingin dibeli, tampil sebagai widget di Mading. Riwayat tabungannya ada di audit_logs. */
+export const goals = pgTable('goals', {
+  id: id(),
+  name: text().notNull(),
+  note: text().notNull().default(''),
+  /** Rupiah bulat. */
+  price: bigint({ mode: 'number' }).notNull(),
+  saved: bigint({ mode: 'number' }).notNull().default(0),
+  targetAt: at('target_at').notNull(),
+  coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
+  // Bawaannya tertutup, karena isinya data keuangan.
+  isPublic: boolean('is_public').notNull().default(false),
+  bought: boolean().notNull().default(false),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  index('goals_cover_id_index').on(t.coverId),
+  check('goals_price_check', sql`${t.price} between 1 and 1000000000000`),
+  check('goals_saved_check', sql`${t.saved} between 0 and 1000000000000`),
 ]);
 
 export const NOTE_STATUSES = ['menunggu', 'tampil', 'ditolak'] as const;

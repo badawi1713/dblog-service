@@ -6,7 +6,7 @@ import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { books, entries } from '../database/schema.js';
 import { assertImage } from '../media/assert-image.js';
-import { bookCover } from './book-cover.js';
+import { coverJson } from '../media/cover-json.js';
 import type { CreateBook, ReplaceBook } from './books.dto.js';
 
 const notDeleted = isNull(books.deletedAt);
@@ -17,7 +17,7 @@ const columns = {
   pages: books.pages,
   year: books.year,
   synopsis: books.synopsis,
-  cover: bookCover,
+  cover: coverJson('"books"."cover_id"'),
   /** Total halaman dari semua catatan buku ini. */
   read: sql<number>`coalesce(sum(${entries.pagesRead}), 0)::int`,
   /** Total menit membaca. Catatan tanpa lama membaca tidak ikut. */
