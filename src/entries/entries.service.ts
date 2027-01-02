@@ -12,8 +12,8 @@ import { EntriesRepository, type ListFilter } from './entries.repository.js';
 import { nextFreeSlug, slugify } from './slug.js';
 
 type Entry = NonNullable<Awaited<ReturnType<EntriesRepository['findById']>>>;
-const audited = ({ title, slug, excerpt, category, status, entry_date, entry_time, calories, tags, cover, body_md, book, pages_read }: Entry) => ({
-  title, slug, excerpt, category: category.name, status, entry_date, entry_time, calories, tags: tags.map(({ name }) => name), cover_id: cover?.id ?? null, body_md, book: book?.title ?? null, pages_read,
+const audited = ({ title, slug, excerpt, category, status, entry_date, entry_time, calories, tags, cover, body_md, book, pages_read, minutes_read }: Entry) => ({
+  title, slug, excerpt, category: category.name, status, entry_date, entry_time, calories, tags: tags.map(({ name }) => name), cover_id: cover?.id ?? null, body_md, book: book?.title ?? null, pages_read, minutes_read,
 });
 
 @Injectable()
@@ -61,6 +61,7 @@ export class EntriesService {
         calories: input.calories,
         bookId: input.book_id,
         pagesRead: input.pages_read,
+        minutesRead: input.minutes_read,
         publishedAt: input.status === 'publik' ? new Date() : null,
         coverId: input.cover_id,
         createdBy: ctx.actorId,
@@ -80,8 +81,8 @@ export class EntriesService {
       const before = this.found(await this.repo.findById(id, tx));
       if (before.updated_at.getTime() !== new Date(input.updated_at).getTime()) throw new ConflictException();
       if (input.cover_id !== undefined) await assertImage(input.cover_id, 'cover_id', tx);
-      if (input.book_id !== undefined || input.pages_read !== undefined) {
-        await reserveBookPages({ book_id: input.book_id === undefined ? before.book?.id ?? null : input.book_id, pages_read: input.pages_read === undefined ? before.pages_read : input.pages_read }, id, tx);
+      if (input.book_id !== undefined || input.pages_read !== undefined || input.minutes_read !== undefined) {
+        await reserveBookPages({ book_id: input.book_id === undefined ? before.book?.id ?? null : input.book_id, pages_read: input.pages_read === undefined ? before.pages_read : input.pages_read, minutes_read: input.minutes_read ?? null }, id, tx);
       }
 
       // Slug yang pernah terbit tidak ikut berubah saat judul diganti, supaya tautan lama tetap hidup.
@@ -101,6 +102,8 @@ export class EntriesService {
         calories: input.calories,
         bookId: input.book_id,
         pagesRead: input.pages_read,
+        // Lamanya milik bukunya, jadi ikut kosong saat bukunya dilepas.
+        minutesRead: input.book_id === null ? null : input.minutes_read,
         coverId: input.cover_id,
         publishedAt: input.status === 'publik' && !before.published_at ? new Date() : undefined,
         updatedBy: ctx.actorId,

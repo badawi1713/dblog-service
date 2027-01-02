@@ -11,8 +11,8 @@ export async function pagesReadOf(bookId: string, exceptEntryId: string | null, 
 }
 
 /** Memastikan buku dan halamannya diisi bersama, dan total bacaannya tidak melebihi tebal buku. */
-export async function reserveBookPages({ book_id, pages_read }: { book_id: string | null; pages_read: number | null }, entryId: string | null, tx: Executor) {
-  if (!book_id && pages_read === null) return;
+export async function reserveBookPages({ book_id, pages_read, minutes_read }: { book_id: string | null; pages_read: number | null; minutes_read: number | null }, entryId: string | null, tx: Executor) {
+  if (!book_id && pages_read === null && minutes_read === null) return;
   if (!book_id) throw new DetailedException(422, { book_id: ['Pilih bukunya dulu.'] });
   if (pages_read === null) throw new DetailedException(422, { pages_read: ['Isi dulu berapa halaman yang dibaca.'] });
   // FOR UPDATE membuat dua catatan untuk buku yang sama bergantian, jadi jumlahnya tidak bisa lewat bersama-sama.

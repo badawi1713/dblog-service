@@ -122,6 +122,8 @@ export const entries = pgTable('entries', {
   bookId: uuid('book_id').references(() => books.id),
   /** Halaman yang dibaca di catatan ini saja, bukan nomor halaman terakhir. */
   pagesRead: integer('pages_read'),
+  /** Lama membaca di catatan ini, dalam menit. Boleh kosong. */
+  minutesRead: integer('minutes_read'),
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.
@@ -139,6 +141,7 @@ export const entries = pgTable('entries', {
   index('entries_category_id_index').on(t.categoryId),
   index('entries_book_id_index').on(t.bookId),
   check('entries_book_pages_check', sql`(${t.bookId} is null) = (${t.pagesRead} is null) and ${t.pagesRead} > 0`),
+  check('entries_minutes_read_check', sql`${t.minutesRead} is null or (${t.bookId} is not null and ${t.minutesRead} between 1 and 1440)`),
   index('entries_search_index').using('gin', t.search),
 ]);
 

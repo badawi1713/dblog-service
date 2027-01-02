@@ -63,6 +63,25 @@ describe('books', () => {
     expect((await admin('post', '/books').send({ title: 'x', pages: 1, synopsis: 'a'.repeat(2001) }).expect(422)).body.error.details.synopsis).toBeDefined();
   });
 
+  it('menjumlah lama membaca per buku, dan mengosongkannya saat bukunya dilepas', async () => {
+    const book = await add();
+    const first = (await note(book.id, 20, { title: 'Satu', entry_date: '2027-01-01', minutes_read: 45 }).expect(201)).body.data;
+    expect(first).toMatchObject({ minutes_read: 45, book: { minutes: 45 } });
+    await note(book.id, 20, { title: 'Dua', minutes_read: 30 }).expect(201);
+    await note(book.id, 20, { title: 'Tiga' }).expect(201);
+    expect((await api('get', '/entries/satu').expect(200)).body.data.book.minutes).toBe(45);
+    expect((await api('get', '/entries/tiga').expect(200)).body.data).toMatchObject({ minutes_read: null, book: { minutes: 75 } });
+    expect((await admin('get', `/books/${book.id}`).expect(200)).body.data.minutes).toBe(75);
+
+    for (const minutes_read of [0, 1441, 1.5, '30']) expect((await note(book.id, 1, { minutes_read }).expect(422)).body.error.details.minutes_read).toBeDefined();
+    expect((await note(null, null, { minutes_read: 10 }).expect(422)).body.error.details.book_id).toBeDefined();
+
+    const longer = (await admin('patch', `/entries/${first.id}`).send({ minutes_read: 60, updated_at: first.updated_at }).expect(200)).body.data;
+    expect(longer).toMatchObject({ pages_read: 20, minutes_read: 60 });
+    const { body } = await admin('patch', `/entries/${first.id}`).send({ book_id: null, pages_read: null, updated_at: longer.updated_at }).expect(200);
+    expect(body.data).toMatchObject({ book: null, minutes_read: null });
+  });
+
   it('catatan tanpa buku tetap seperti biasa, dan buku serta halamannya harus diisi bersama', async () => {
     expect((await note(null, null).expect(201)).body.data).toMatchObject({ book: null, pages_read: null });
     const book = await add();

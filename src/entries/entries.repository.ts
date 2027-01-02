@@ -45,8 +45,8 @@ const publicNumber = sql<number | null>`case when ${sql.raw('"entries"."status"'
  * Halaman yang sudah dibaca sampai catatan ini, memakai urutan (tanggal, nomor) yang sama dengan daftar Log.
  * Catatan privat ikut dihitung, supaya progres bukunya benar. Yang terlihat publik hanya jumlah halamannya.
  */
-const readSoFar = sql<number>`(
-  select coalesce(sum(e.pages_read), 0)::int from entries e
+const soFar = (column: 'pages_read' | 'minutes_read') => sql<number>`(
+  select coalesce(sum(e.${sql.raw(column)}), 0)::int from entries e
   where e.book_id = ${sql.raw('"entries"."book_id"')} and e.deleted_at is null
     and (e.entry_date, e.number) <= (${sql.raw('"entries"."entry_date"')}, ${sql.raw('"entries"."number"')})
 )`;
@@ -69,11 +69,12 @@ const summary = {
   updated_at: entries.updatedAt,
   tags: tagList.as('tag_list'),
   pages_read: entries.pagesRead,
+  minutes_read: entries.minutesRead,
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
 };
 const bodyStart = sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})`;
 const withPreview = <T extends { excerpt: string; body_start: string }>({ body_start, ...row }: T) => ({ ...row, preview: previewOf(row.excerpt, body_start) });
-const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, year: books.year, synopsis: books.synopsis, cover: bookCover, read: readSoFar } };
+const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, year: books.year, synopsis: books.synopsis, cover: bookCover, read: soFar('pages_read'), minutes: soFar('minutes_read') } };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
 const ownBook = eq(books.id, entries.bookId);

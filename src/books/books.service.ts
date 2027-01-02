@@ -20,6 +20,8 @@ const columns = {
   cover: bookCover,
   /** Total halaman dari semua catatan buku ini. */
   read: sql<number>`coalesce(sum(${entries.pagesRead}), 0)::int`,
+  /** Total menit membaca. Catatan tanpa lama membaca tidak ikut. */
+  minutes: sql<number>`coalesce(sum(${entries.minutesRead}), 0)::int`,
   entry_count: count(entries.id),
   last_read_on: max(entries.entryDate),
   created_at: books.createdAt,

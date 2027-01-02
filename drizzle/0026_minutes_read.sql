@@ -1,0 +1,2 @@
+ALTER TABLE "entries" ADD COLUMN "minutes_read" integer;--> statement-breakpoint
+ALTER TABLE "entries" ADD CONSTRAINT "entries_minutes_read_check" CHECK ("entries"."minutes_read" is null or ("entries"."book_id" is not null and "entries"."minutes_read" between 1 and 1440));

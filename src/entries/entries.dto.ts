@@ -40,6 +40,7 @@ const fields = {
   // Keduanya diisi bersama. Diperiksa di EntriesService, karena PATCH boleh mengirim salah satunya saja.
   book_id: z.uuid('Pilih bukunya dulu.').nullable(),
   pages_read: z.number('Tulis jumlah halamannya sebagai angka.').int('Tulis jumlah halamannya tanpa koma.').min(1, 'Minimal 1 halaman.').max(10_000, 'Maksimal 10.000 halaman.').nullable(),
+  minutes_read: z.number('Tulis lamanya sebagai angka.').int('Tulis menitnya tanpa koma.').min(1, 'Minimal 1 menit.').max(1440, 'Maksimal 1.440 menit, yaitu sehari.').nullable(),
 };
 const slug = z.string().max(80, 'Slug maksimal 80 karakter.').regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Slug cuma boleh huruf kecil, angka, dan tanda hubung.');
 
@@ -54,6 +55,7 @@ export const createEntrySchema = z.strictObject({
   cover_id: fields.cover_id.default(null),
   book_id: fields.book_id.default(null),
   pages_read: fields.pages_read.default(null),
+  minutes_read: fields.minutes_read.default(null),
   slug: slug.optional(),
 });
 export type CreateEntry = z.infer<typeof createEntrySchema>;

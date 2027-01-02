@@ -30,7 +30,7 @@ pnpm start:dev            # http://localhost:4000
 | `GROUP BY` dan `count` | `publicTags`, `publicMonths` |
 | Membandingkan pasangan kolom untuk tetangga | `neighbors` |
 | Upsert `ON CONFLICT` | `setTags`, `AuthService.isLocked` |
-| Jumlah berjalan sampai satu baris | `readSoFar` |
+| Jumlah berjalan sampai satu baris | `soFar` |
 | `FOR UPDATE` dan penguncian optimistis | `EntriesService.update` |
 
 Query agregasi ada di `src/recap/recap.repository.ts`:
