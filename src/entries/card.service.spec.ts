@@ -1,4 +1,5 @@
-import { cardText, pokemonIn } from './card.service.js';
+import { cardText } from '../media/card.js';
+import { pokemonIn } from './card.service.js';
 
 describe('kartu pratinjau link', () => {
   it('membuang emoji, mematikan markup, dan memendekkan di batas kata', () => {

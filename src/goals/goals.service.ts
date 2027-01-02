@@ -48,6 +48,12 @@ export class GoalsService {
     return this.db.select(publicColumns).from(goals).where(and(notDeleted, eq(goals.isPublic, true))).orderBy(asc(goals.bought), asc(goals.targetAt), asc(goals.id)).limit(20);
   }
 
+  async getPublic(id: string) {
+    const [row] = await this.db.select(publicColumns).from(goals).where(and(notDeleted, eq(goals.isPublic, true), eq(goals.id, id)));
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
   list() {
     return this.db.select(columns).from(goals).where(notDeleted).orderBy(asc(goals.bought), asc(goals.targetAt), asc(goals.id)).limit(200);
   }

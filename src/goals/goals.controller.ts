@@ -1,21 +1,30 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Param, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { auditContext } from '../audit/audit.service.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { type AddSavings, addSavingsSchema, type CreateGoal, createGoalSchema, type ReplaceGoal, replaceGoalSchema } from './goals.dto.js';
+import { GoalCardService } from './goal-card.service.js';
 import { GoalsService } from './goals.service.js';
 
 const idPipe = new ZodPipe(z.uuid());
 
 @Controller('goals')
 export class GoalsController {
-  constructor(@Inject(GoalsService) private readonly goals: GoalsService) {}
+  constructor(@Inject(GoalsService) private readonly goals: GoalsService, @Inject(GoalCardService) private readonly cards: GoalCardService) {}
 
   @Get()
   async list() {
     return { data: await this.goals.listPublic() };
+  }
+
+  /** Gambar pratinjau link. Hanya satu jam, supaya ikut hilang tidak lama setelah targetnya disembunyikan. */
+  @Get(':id/card')
+  async card(@Param('id', idPipe) id: string, @Res() res: Response) {
+    const image = await this.cards.card(await this.goals.getPublic(id));
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('jpeg').send(image);
   }
 }
 

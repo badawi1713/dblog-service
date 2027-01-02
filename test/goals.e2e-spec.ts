@@ -92,4 +92,18 @@ describe('goals', () => {
     await admin('delete', `/goals/${goal.id}`).expect(204);
     await api('get', `/media/${id}`).expect(404);
   });
+
+  it('membuat gambar pratinjau link hanya untuk target yang tampil', async () => {
+    const png = await sharp({ create: { width: 30, height: 30, channels: 3, background: '#335577' } }).png().toBuffer();
+    const { id } = (await admin('post', '/media').field('alt', 'Kamera').attach('file', png, 'a.png').expect(201)).body.data;
+    for (const body of [{}, { cover_id: id, name: 'Kamera & <b>lensa</b> 📷', opening: 18_000_000, bought: true }]) {
+      const goal = await add({ is_public: true, ...body });
+      const res = await api('get', `/goals/${goal.id}/card`).expect(200).expect('Content-Type', 'image/jpeg');
+      expect(res.headers['cache-control']).toBe('public, max-age=3600');
+      expect(await sharp(res.body).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 });
+    }
+    const hidden = await add();
+    await api('get', `/goals/${hidden.id}/card`).expect(404);
+    await api('get', `/goals/${MISSING}/card`).expect(404);
+  });
 });
