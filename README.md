@@ -83,6 +83,8 @@ Detail dibungkus `{ data }`, daftar `{ data, meta }`, galat `{ error: { code, me
 | GET, PUT, DELETE | `/admin/categories/:id` | admin, kategori yang masih dipakai tidak bisa dihapus |
 | GET, POST | `/admin/books` | admin, progresnya dijumlah dari `pages_read` semua catatan |
 | GET, PUT, DELETE | `/admin/books/:id` | admin, buku yang masih dipakai catatan tidak bisa dihapus |
+| GET, POST | `/admin/courses` | admin, progresnya dijumlah dari `lessons_passed` dan `minutes_studied` semua catatan |
+| GET, PUT, DELETE | `/admin/courses/:id` | admin, mata kuliah yang masih dipakai catatan tidak bisa dihapus |
 | GET, PUT | `/admin/profile` | admin |
 | GET, POST | `/admin/projects` | admin |
 | POST | `/admin/experiences` | admin |

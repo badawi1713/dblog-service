@@ -104,6 +104,19 @@ export const books = pgTable('books', {
   check('books_year_check', sql`${t.year} between 1000 and 2100`),
 ]);
 
+/** Satu baris per mata kuliah. Progresnya dijumlah dari semua catatannya, jadi tidak disimpan di sini. */
+export const courses = pgTable('courses', {
+  id: id(),
+  name: text().notNull(),
+  /** Jumlah pertemuan. Kosong kalau tidak ada jumlah tetap, misalnya menggambar. */
+  lessons: integer(),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  uniqueIndex('courses_name_unique').on(sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`),
+  check('courses_lessons_check', sql`${t.lessons} between 1 and 1000`),
+]);
+
 export const entries = pgTable('entries', {
   id: id(),
   // Urutan dibuat, dipakai untuk mengurutkan catatan di tanggal yang sama. Nomor "No. 024" yang tampil dihitung dari tanggal, lihat entries.repository.ts.
@@ -124,6 +137,11 @@ export const entries = pgTable('entries', {
   pagesRead: integer('pages_read'),
   /** Lama membaca di catatan ini, dalam menit. Boleh kosong. */
   minutesRead: integer('minutes_read'),
+  courseId: uuid('course_id').references(() => courses.id),
+  /** Pertemuan yang lulus di catatan ini saja, bukan nomor pertemuannya. Boleh kosong. */
+  lessonsPassed: integer('lessons_passed'),
+  /** Lama belajar di catatan ini, dalam menit. Boleh kosong. */
+  minutesStudied: integer('minutes_studied'),
   publishedAt: at('published_at'),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   // Kolom turunan: PostgreSQL memperbaruinya sendiri. Judul diberi bobot lebih tinggi dari isi.
@@ -142,6 +160,9 @@ export const entries = pgTable('entries', {
   index('entries_book_id_index').on(t.bookId),
   check('entries_book_pages_check', sql`(${t.bookId} is null) = (${t.pagesRead} is null) and ${t.pagesRead} > 0`),
   check('entries_minutes_read_check', sql`${t.minutesRead} is null or (${t.bookId} is not null and ${t.minutesRead} between 1 and 1440)`),
+  index('entries_course_id_index').on(t.courseId),
+  check('entries_lessons_passed_check', sql`${t.lessonsPassed} is null or (${t.courseId} is not null and ${t.lessonsPassed} between 1 and 1000)`),
+  check('entries_minutes_studied_check', sql`${t.minutesStudied} is null or (${t.courseId} is not null and ${t.minutesStudied} between 1 and 1440)`),
   index('entries_search_index').using('gin', t.search),
 ]);
 

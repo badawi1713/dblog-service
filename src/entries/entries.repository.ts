@@ -4,7 +4,7 @@ import type { Executor } from '../audit/audit.service.js';
 import { bookCover } from '../books/book-cover.js';
 import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
-import { books, categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
+import { books, categories, courses, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
 import { DetailedException } from '../common/error.filter.js';
 import { PREVIEW_SOURCE, previewOf } from './preview.js';
 import { toSlug } from './slug.js';
@@ -42,12 +42,12 @@ const publicNumber = sql<number | null>`case when ${sql.raw('"entries"."status"'
 ) end`;
 
 /*
- * Halaman yang sudah dibaca sampai catatan ini, memakai urutan (tanggal, nomor) yang sama dengan daftar Log.
- * Catatan privat ikut dihitung, supaya progres bukunya benar. Yang terlihat publik hanya jumlah halamannya.
+ * Jumlah dari catatan pertama buku atau mata kuliahnya sampai catatan ini, memakai urutan (tanggal, nomor) yang sama dengan daftar Log.
+ * Catatan privat ikut dihitung, supaya progresnya benar. Yang terlihat publik hanya jumlahnya.
  */
-const soFar = (column: 'pages_read' | 'minutes_read') => sql<number>`(
+const soFar = (owner: 'book_id' | 'course_id', column: 'pages_read' | 'minutes_read' | 'lessons_passed' | 'minutes_studied') => sql<number>`(
   select coalesce(sum(e.${sql.raw(column)}), 0)::int from entries e
-  where e.book_id = ${sql.raw('"entries"."book_id"')} and e.deleted_at is null
+  where e.${sql.raw(owner)} = ${sql.raw(`"entries"."${owner}"`)} and e.deleted_at is null
     and (e.entry_date, e.number) <= (${sql.raw('"entries"."entry_date"')}, ${sql.raw('"entries"."number"')})
 )`;
 
@@ -70,14 +70,17 @@ const summary = {
   tags: tagList.as('tag_list'),
   pages_read: entries.pagesRead,
   minutes_read: entries.minutesRead,
+  lessons_passed: entries.lessonsPassed,
+  minutes_studied: entries.minutesStudied,
   cover: { id: media.id, width: media.width, height: media.height, alt: media.alt },
 };
 const bodyStart = sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})`;
 const withPreview = <T extends { excerpt: string; body_start: string }>({ body_start, ...row }: T) => ({ ...row, preview: previewOf(row.excerpt, body_start) });
-const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, year: books.year, synopsis: books.synopsis, cover: bookCover, read: soFar('pages_read'), minutes: soFar('minutes_read') } };
+const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, year: books.year, synopsis: books.synopsis, cover: bookCover, read: soFar('book_id', 'pages_read'), minutes: soFar('book_id', 'minutes_read') }, course: { id: courses.id, name: courses.name, lessons: courses.lessons, passed: soFar('course_id', 'lessons_passed'), minutes: soFar('course_id', 'minutes_studied') } };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
 const ownBook = eq(books.id, entries.bookId);
+const ownCourse = eq(courses.id, entries.courseId);
 const ownCategory = eq(categories.id, entries.categoryId);
 const notDeleted = isNull(entries.deletedAt);
 /** Satu-satunya definisi "boleh dilihat publik". Semua jalur publik memakai syarat ini. */
@@ -119,7 +122,7 @@ export class EntriesRepository {
   }
 
   async findPublicBySlug(slug: string) {
-    const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook)
+    const [row] = await this.db.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook).leftJoin(courses, ownCourse)
       .where(and(isPublic, eq(entries.slug, slug)));
     return row ?? null;
   }
@@ -153,7 +156,7 @@ export class EntriesRepository {
   }
 
   async findById(id: string, tx: Executor = this.db) {
-    const [row] = await tx.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook)
+    const [row] = await tx.select(detail).from(entries).innerJoin(categories, ownCategory).leftJoin(media, liveCover).leftJoin(books, ownBook).leftJoin(courses, ownCourse)
       .where(and(notDeleted, eq(entries.id, id)));
     return row ?? null;
   }

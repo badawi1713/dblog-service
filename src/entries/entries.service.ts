@@ -4,6 +4,7 @@ import { type AuditContext, AuditService, changesOf, type Executor } from '../au
 import { forPublic } from '../audit/who.js';
 import { DetailedException } from '../common/error.filter.js';
 import { reserveBookPages } from '../books/book-pages.js';
+import { reserveLessons } from '../courses/course-lessons.js';
 import { DB, type Database } from '../database/database.module.js';
 import { categories, entries } from '../database/schema.js';
 import { assertImage } from '../media/assert-image.js';
@@ -12,8 +13,8 @@ import { EntriesRepository, type ListFilter } from './entries.repository.js';
 import { nextFreeSlug, slugify } from './slug.js';
 
 type Entry = NonNullable<Awaited<ReturnType<EntriesRepository['findById']>>>;
-const audited = ({ title, slug, excerpt, category, status, entry_date, entry_time, calories, tags, cover, body_md, book, pages_read, minutes_read }: Entry) => ({
-  title, slug, excerpt, category: category.name, status, entry_date, entry_time, calories, tags: tags.map(({ name }) => name), cover_id: cover?.id ?? null, body_md, book: book?.title ?? null, pages_read, minutes_read,
+const audited = ({ title, slug, excerpt, category, status, entry_date, entry_time, calories, tags, cover, body_md, book, pages_read, minutes_read, course, lessons_passed, minutes_studied }: Entry) => ({
+  title, slug, excerpt, category: category.name, status, entry_date, entry_time, calories, tags: tags.map(({ name }) => name), cover_id: cover?.id ?? null, body_md, book: book?.title ?? null, pages_read, minutes_read, course: course?.name ?? null, lessons_passed, minutes_studied,
 });
 
 @Injectable()
@@ -49,6 +50,7 @@ export class EntriesService {
     return this.db.transaction(async (tx) => {
       await assertImage(input.cover_id, 'cover_id', tx);
       await reserveBookPages(input, null, tx);
+      await reserveLessons(input, null, tx);
       const [row] = await tx.insert(entries).values({
         title: input.title,
         slug: await this.pickSlug(input.slug, input.title, null, tx),
@@ -62,6 +64,9 @@ export class EntriesService {
         bookId: input.book_id,
         pagesRead: input.pages_read,
         minutesRead: input.minutes_read,
+        courseId: input.course_id,
+        lessonsPassed: input.lessons_passed,
+        minutesStudied: input.minutes_studied,
         publishedAt: input.status === 'publik' ? new Date() : null,
         coverId: input.cover_id,
         createdBy: ctx.actorId,
@@ -85,6 +90,15 @@ export class EntriesService {
         await reserveBookPages({ book_id: input.book_id === undefined ? before.book?.id ?? null : input.book_id, pages_read: input.pages_read === undefined ? before.pages_read : input.pages_read, minutes_read: input.minutes_read ?? null }, id, tx);
       }
 
+      // Lama dan pertemuan milik mata kuliahnya, jadi ikut kosong saat mata kuliahnya dilepas.
+      const kept = input.course_id === null ? null : before;
+      const study = {
+        course_id: input.course_id === undefined ? before.course?.id ?? null : input.course_id,
+        lessons_passed: input.lessons_passed === undefined ? kept?.lessons_passed ?? null : input.lessons_passed,
+        minutes_studied: input.minutes_studied === undefined ? kept?.minutes_studied ?? null : input.minutes_studied,
+      };
+      if (input.course_id !== undefined || input.lessons_passed !== undefined || input.minutes_studied !== undefined) await reserveLessons(study, id, tx);
+
       // Slug yang pernah terbit tidak ikut berubah saat judul diganti, supaya tautan lama tetap hidup.
       const renamed = input.title !== undefined && input.title !== before.title && !before.published_at;
       const slug = input.slug !== undefined || renamed
@@ -104,6 +118,9 @@ export class EntriesService {
         pagesRead: input.pages_read,
         // Lamanya milik bukunya, jadi ikut kosong saat bukunya dilepas.
         minutesRead: input.book_id === null ? null : input.minutes_read,
+        courseId: study.course_id,
+        lessonsPassed: study.lessons_passed,
+        minutesStudied: study.minutes_studied,
         coverId: input.cover_id,
         publishedAt: input.status === 'publik' && !before.published_at ? new Date() : undefined,
         updatedBy: ctx.actorId,
