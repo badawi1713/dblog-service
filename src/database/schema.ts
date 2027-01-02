@@ -322,13 +322,14 @@ export const events = pgTable('events', {
 /** Batas harga dan tabungan, dalam rupiah. Jauh di bawah batas angka bulat JavaScript. */
 export const MAX_RUPIAH = 1_000_000_000_000;
 
-/** Barang yang ingin dibeli, tampil sebagai widget di Mading. Riwayat tabungannya ada di audit_logs. */
+/** Barang yang ingin dibeli, tampil sebagai widget di Mading. */
 export const goals = pgTable('goals', {
   id: id(),
   name: text().notNull(),
   note: text().notNull().default(''),
   /** Rupiah bulat. */
   price: bigint({ mode: 'number' }).notNull(),
+  /** Saldo awal, sebelum tabungan dicatat satu per satu. Totalnya adalah ini ditambah semua baris goal_savings. */
   saved: bigint({ mode: 'number' }).notNull().default(0),
   targetAt: at('target_at').notNull(),
   coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
@@ -341,6 +342,19 @@ export const goals = pgTable('goals', {
   index('goals_cover_id_index').on(t.coverId),
   check('goals_price_check', sql`${t.price} between 1 and 1000000000000`),
   check('goals_saved_check', sql`${t.saved} between 0 and 1000000000000`),
+]);
+
+/** Satu baris per kali menabung. */
+export const goalSavings = pgTable('goal_savings', {
+  id: id(),
+  goalId: uuid('goal_id').notNull().references(() => goals.id, { onDelete: 'cascade' }),
+  amount: bigint({ mode: 'number' }).notNull(),
+  savedOn: date('saved_on', { mode: 'string' }).notNull(),
+  ...timestamps,
+  ...actors,
+}, (t) => [
+  index('goal_savings_goal_id_index').on(t.goalId).where(sql`${t.deletedAt} is null`),
+  check('goal_savings_amount_check', sql`${t.amount} between 1 and 1000000000000`),
 ]);
 
 export const NOTE_STATUSES = ['menunggu', 'tampil', 'ditolak'] as const;

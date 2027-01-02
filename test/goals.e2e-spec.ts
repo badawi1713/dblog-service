@@ -25,7 +25,7 @@ describe('goals', () => {
   const publicGoals = async () => (await api('get', '/goals').expect(200)).body.data;
 
   it('menolak semua endpoint admin tanpa sesi', async () => {
-    const paths: [Method, string][] = [['get', ''], ['post', ''], ['get', `/${MISSING}`], ['put', `/${MISSING}`], ['post', `/${MISSING}/savings`], ['delete', `/${MISSING}`]];
+    const paths: [Method, string][] = [['get', ''], ['post', ''], ['get', `/${MISSING}`], ['put', `/${MISSING}`], ['post', `/${MISSING}/savings`], ['delete', `/${MISSING}/savings/${MISSING}`], ['delete', `/${MISSING}`]];
     for (const [method, path] of paths) await api(method, `/admin/goals${path}`).set('Origin', ORIGIN).expect(401);
   });
 
@@ -38,19 +38,31 @@ describe('goals', () => {
     await add({ name: 'Terbeli', is_public: true, bought: true, target_at: '2027-01-01T00:00:00+07:00' });
     const shown = await publicGoals();
     expect(shown.map(({ name }: { name: string }) => name)).toEqual(['Dekat', 'Jauh', 'Terbeli']);
-    expect(Object.keys(shown[0]).sort()).toEqual(['bought', 'cover', 'id', 'name', 'note', 'price', 'saved', 'target_at']);
+    expect(Object.keys(shown[0]).sort()).toEqual(['bought', 'cover', 'deposits', 'id', 'last_saved_on', 'name', 'note', 'price', 'saved', 'target_at']);
   });
 
-  it('menjumlah tabungan yang ditambah bersamaan, dan mencatatnya di Aktivitas', async () => {
-    const { id } = await add({ saved: 1_000_000 });
-    await Promise.all([1, 2, 3, 4, 5].map(() => admin('post', `/goals/${id}/savings`).send({ amount: 100_000 }).expect(200)));
-    expect((await admin('get', `/goals/${id}`).expect(200)).body.data.saved).toBe(1_500_000);
-    for (const amount of [0, -5, 1.5, '100', undefined]) expect((await admin('post', `/goals/${id}/savings`).send({ amount }).expect(422)).body.error.details.amount).toBeDefined();
-    await admin('post', `/goals/${id}/savings`).send({ amount: 1_000_000_000_000 }).expect(422);
-    await admin('post', `/goals/${MISSING}/savings`).send({ amount: 1 }).expect(404);
+  it('mencatat tiap kali menabung, juga yang bersamaan, dan menjumlahnya dengan saldo awal', async () => {
+    const { id } = await add({ opening: 1_000_000, is_public: true });
+    const save = (body: object) => admin('post', `/goals/${id}/savings`).send({ amount: 100_000, saved_on: '2027-01-02', ...body });
+    await Promise.all([1, 2, 3, 4].map(() => save({}).expect(200)));
+    await save({ amount: 50_000, saved_on: '2027-01-05' }).expect(200);
+    const goal = (await admin('get', `/goals/${id}`).expect(200)).body.data;
+    expect(goal).toMatchObject({ opening: 1_000_000, saved: 1_450_000, deposits: 5, last_saved_on: '2027-01-05' });
+    expect(goal.savings.map(({ amount }: { amount: number }) => amount)).toEqual([50_000, 100_000, 100_000, 100_000, 100_000]);
+    expect((await publicGoals())[0]).toMatchObject({ saved: 1_450_000, deposits: 5, last_saved_on: '2027-01-05' });
+
+    for (const amount of [0, -5, 1.5, '100', undefined]) expect((await save({ amount }).expect(422)).body.error.details.amount).toBeDefined();
+    expect((await save({ saved_on: 'kemarin' }).expect(422)).body.error.details.saved_on).toBeDefined();
+    await save({ amount: 1_000_000_000_000 }).expect(422);
+    await admin('post', `/goals/${MISSING}/savings`).send({ amount: 1, saved_on: '2027-01-02' }).expect(404);
+
+    const other = await add({ name: 'Lain' });
+    await admin('delete', `/goals/${other.id}/savings/${goal.savings[0].id}`).expect(404);
+    expect((await admin('delete', `/goals/${id}/savings/${goal.savings[0].id}`).expect(200)).body.data).toMatchObject({ saved: 1_400_000, deposits: 4, last_saved_on: '2027-01-02' });
+    await admin('delete', `/goals/${id}/savings/${goal.savings[0].id}`).expect(404);
     const { data } = (await admin('get', '/activity?type=goal').expect(200)).body;
-    expect(data).toHaveLength(6);
-    expect(data[0]).toMatchObject({ action: 'updated', subject: 'Kamera', new_values: { saved: 1_500_000 } });
+    expect(data).toHaveLength(8);
+    expect(data[0]).toMatchObject({ action: 'updated', subject: 'Kamera', old_values: { saved: 1_450_000 }, new_values: { saved: 1_400_000 } });
   });
 
   it('mengubah, menolak versi lama, dan menghapus', async () => {
@@ -64,7 +76,7 @@ describe('goals', () => {
   });
 
   it('memeriksa isian', async () => {
-    const wrong: [object, string][] = [[{ name: ' ' }, 'name'], [{ price: 0 }, 'price'], [{ price: null }, 'price'], [{ price: 1.5 }, 'price'], [{ price: 1e13 }, 'price'], [{ saved: -1 }, 'saved'], [{ target_at: '' }, 'target_at'], [{ target_at: '2027-06-01' }, 'target_at'], [{ cover_id: MISSING }, 'cover_id']];
+    const wrong: [object, string][] = [[{ name: ' ' }, 'name'], [{ price: 0 }, 'price'], [{ price: null }, 'price'], [{ price: 1.5 }, 'price'], [{ price: 1e13 }, 'price'], [{ opening: -1 }, 'opening'], [{ target_at: '' }, 'target_at'], [{ target_at: '2027-06-01' }, 'target_at'], [{ cover_id: MISSING }, 'cover_id']];
     for (const [change, field] of wrong) expect((await admin('post', '/goals').send({ ...input, ...change }).expect(422)).body.error.details[field], field).toBeDefined();
   });
 

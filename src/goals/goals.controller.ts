@@ -48,8 +48,13 @@ export class AdminGoalsController {
 
   @Post(':id/savings')
   @HttpCode(200)
-  async addSavings(@Param('id', idPipe) id: string, @Body(new ZodPipe(addSavingsSchema)) { amount }: AddSavings, @Req() req: Request) {
-    return { data: await this.goals.addSavings(id, amount, auditContext(req)) };
+  async addSavings(@Param('id', idPipe) id: string, @Body(new ZodPipe(addSavingsSchema)) body: AddSavings, @Req() req: Request) {
+    return { data: await this.goals.addSavings(id, body, auditContext(req)) };
+  }
+
+  @Delete(':id/savings/:savingsId')
+  async removeSavings(@Param('id', idPipe) id: string, @Param('savingsId', idPipe) savingsId: string, @Req() req: Request) {
+    return { data: await this.goals.removeSavings(id, savingsId, auditContext(req)) };
   }
 
   @Delete(':id')
