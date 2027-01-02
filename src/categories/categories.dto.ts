@@ -6,7 +6,7 @@ export const ICONS = [
   'barbell', 'run', 'bike', 'mountain', 'paw', 'pokeball', 'fish', 'leaf', 'flower', 'tree', 'brush', 'camera', 'film',
   'music', 'book', 'graduation', 'code', 'briefcase', 'game', 'puzzle', 'food', 'coffee', 'plane', 'house', 'heart',
 ] as const;
-export const COLORS = ['coral', 'yellow', 'lilac', 'teal', 'green', 'sky', 'pink', 'sand'] as const;
+export const COLORS = ['coral', 'yellow', 'lilac', 'teal', 'green', 'sky', 'pink', 'sand', 'peach', 'lemon', 'mint', 'periwinkle', 'orchid', 'stone'] as const;
 
 export const createCategorySchema = z.strictObject({
   name: z.string().trim().min(1, 'Namanya belum diisi.').max(24, 'Namanya maksimal 24 karakter.')

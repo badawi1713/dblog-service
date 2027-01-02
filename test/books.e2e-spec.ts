@@ -1,4 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import sharp from 'sharp';
 import request from 'supertest';
 import { loginAsAdmin, ORIGIN, resetDatabase } from './admin.js';
 import { createApp } from './create-app.js';
@@ -39,6 +40,27 @@ describe('books', () => {
     expect(body.data).toMatchObject({ pages_read: 50, book: { title: 'Laskar Pelangi', author: 'Andrea Hirata', pages: 300, read: 70 } });
     const [row] = (await admin('get', '/books').expect(200)).body.data;
     expect(row).toMatchObject({ read: 70, entry_count: 2, last_read_on: '2027-01-02' });
+  });
+
+  it('menyimpan tahun, sinopsis, dan sampul, dan sampulnya publik hanya selama ada catatan publiknya', async () => {
+    const png = await sharp({ create: { width: 20, height: 30, channels: 3, background: 'red' } }).png().toBuffer();
+    const image = (await admin('post', '/media').field('alt', 'Sampul merah').attach('file', png, 'sampul.png').expect(201)).body.data;
+    const book = await add({ year: 2005, synopsis: 'Sepuluh anak di Belitung.', cover_id: image.id });
+    expect(book).toMatchObject({ year: 2005, synopsis: 'Sepuluh anak di Belitung.', cover: { id: image.id, width: 20, height: 30, alt: 'Sampul merah' } });
+    await api('get', `/media/${image.id}`).expect(404);
+
+    const entry = (await note(book.id, 5, { status: 'privat' }).expect(201)).body.data;
+    await api('get', `/media/${image.id}`).expect(404);
+    await admin('patch', `/entries/${entry.id}`).send({ status: 'publik', updated_at: entry.updated_at }).expect(200);
+    await api('get', `/media/${image.id}`).expect(200);
+    expect((await api('get', '/entries/baca').expect(200)).body.data.book).toMatchObject({ year: 2005, synopsis: 'Sepuluh anak di Belitung.', cover: { id: image.id } });
+
+    const bare = (await admin('put', `/books/${book.id}`).send({ title: book.title, pages: 300, updated_at: book.updated_at }).expect(200)).body.data;
+    expect(bare).toMatchObject({ year: null, synopsis: '', cover: null });
+    await api('get', `/media/${image.id}`).expect(404);
+    for (const year of [999, 2101, 2005.5, '2005']) expect((await admin('post', '/books').send({ title: 'x', pages: 1, year }).expect(422)).body.error.details.year).toBeDefined();
+    expect((await admin('post', '/books').send({ title: 'x', pages: 1, cover_id: MISSING }).expect(422)).body.error.details.cover_id).toBeDefined();
+    expect((await admin('post', '/books').send({ title: 'x', pages: 1, synopsis: 'a'.repeat(2001) }).expect(422)).body.error.details.synopsis).toBeDefined();
   });
 
   it('catatan tanpa buku tetap seperti biasa, dan buku serta halamannya harus diisi bersama', async () => {

@@ -8,7 +8,7 @@ import { type AuditContext, AuditService, type Executor } from '../audit/audit.s
 import { DetailedException } from '../common/error.filter.js';
 import { ENV, type Env } from '../config/env.js';
 import { DB, type Database } from '../database/database.module.js';
-import { boardNotes, entries, media, profile, projects } from '../database/schema.js';
+import { boardNotes, books, entries, media, profile, projects } from '../database/schema.js';
 import { isPublic } from '../entries/entries.repository.js';
 import { isPublicProject } from '../portfolio/projects.service.js';
 import { fitsInMemory, GIF_LIMITS, gifFits, isGif, processImage } from './image-work.js';
@@ -93,7 +93,7 @@ export class MediaService {
     return rows.length > 0;
   }
 
-  /** Gambar mengikuti privasi pemakainya: publik hanya kalau dipakai catatan publik, proyek publik, profil, atau catatan papan yang sudah disetujui. */
+  /** Gambar mengikuti privasi pemakainya: publik hanya kalau dipakai catatan publik, buku di catatan publik, proyek publik, profil, atau catatan papan yang sudah disetujui. */
   async find(id: string) {
     const path = `/media/${id}`;
     const [row] = await this.db.select({
@@ -104,6 +104,8 @@ export class MediaService {
       isPublic: sql<boolean>`exists (
         select 1 from ${entries}
         where ${isPublic} and (${entries.coverId} = ${id} or position(${path} in ${entries.bodyMd}) > 0)
+      ) or exists (
+        select 1 from ${entries} where ${isPublic} and ${entries.bookId} in (select b.id from ${books} b where b.cover_id = ${id})
       ) or exists (
         select 1 from ${projects}
         where ${isPublicProject} and (${projects.coverId} = ${id} or position(${path} in ${projects.bodyMd}) > 0)

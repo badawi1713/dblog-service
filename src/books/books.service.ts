@@ -5,6 +5,8 @@ import { whoOf } from '../audit/who.js';
 import { DetailedException } from '../common/error.filter.js';
 import { DB, type Database } from '../database/database.module.js';
 import { books, entries } from '../database/schema.js';
+import { assertImage } from '../media/assert-image.js';
+import { bookCover } from './book-cover.js';
 import type { CreateBook, ReplaceBook } from './books.dto.js';
 
 const notDeleted = isNull(books.deletedAt);
@@ -13,6 +15,9 @@ const columns = {
   title: books.title,
   author: books.author,
   pages: books.pages,
+  year: books.year,
+  synopsis: books.synopsis,
+  cover: bookCover,
   /** Total halaman dari semua catatan buku ini. */
   read: sql<number>`coalesce(sum(${entries.pagesRead}), 0)::int`,
   entry_count: count(entries.id),
@@ -22,7 +27,9 @@ const columns = {
   updated_by: whoOf(books.updatedBy),
   updated_at: books.updatedAt,
 };
-const audited = ({ title, author, pages }: CreateBook) => ({ title, author, pages });
+type Book = Awaited<ReturnType<BooksService['get']>>;
+const audited = ({ title, author, pages, year, synopsis, cover }: Book) => ({ title, author, pages, year, synopsis, cover_id: cover?.id ?? null });
+const values = ({ title, author, pages, year, synopsis, cover_id }: CreateBook) => ({ title, author, pages, year, synopsis, coverId: cover_id });
 
 @Injectable()
 export class BooksService {
@@ -43,7 +50,8 @@ export class BooksService {
   create(input: CreateBook, ctx: AuditContext) {
     return this.db.transaction(async (tx) => {
       await this.assertFreeTitle(input.title, null, tx);
-      const [row] = await tx.insert(books).values({ ...input, createdBy: ctx.actorId, updatedBy: ctx.actorId }).returning({ id: books.id });
+      await assertImage(input.cover_id, 'cover_id', tx);
+      const [row] = await tx.insert(books).values({ ...values(input), createdBy: ctx.actorId, updatedBy: ctx.actorId }).returning({ id: books.id });
       await this.audit.record(ctx, 'created', { type: 'book', id: row!.id }, { new: { title: input.title } }, tx);
       return this.get(row!.id, tx);
     });
@@ -52,10 +60,11 @@ export class BooksService {
   replace(id: string, input: ReplaceBook, ctx: AuditContext) {
     return this.db.transaction(async (tx) => {
       await this.assertFreeTitle(input.title, id, tx);
+      await assertImage(input.cover_id, 'cover_id', tx);
       const before = await this.lock(id, tx);
       if (before.updated_at.getTime() !== new Date(input.updated_at).getTime()) throw new ConflictException();
       if (input.pages < before.read) throw new DetailedException(422, { pages: [`Yang sudah dibaca ${before.read} halaman, jadi minimal segitu.`] });
-      await tx.update(books).set({ ...audited(input), updatedBy: ctx.actorId }).where(eq(books.id, id));
+      await tx.update(books).set({ ...values(input), updatedBy: ctx.actorId }).where(eq(books.id, id));
       const after = await this.get(id, tx);
       await this.audit.record(ctx, 'updated', { type: 'book', id }, changesOf(audited(before), audited(after)), tx);
       return after;

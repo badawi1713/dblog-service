@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../audit/audit.service.js';
+import { bookCover } from '../books/book-cover.js';
 import { whoOf } from '../audit/who.js';
 import { DB, type Database } from '../database/database.module.js';
 import { books, categories, entries, entryTags, media, type Status, tags, withoutAccents } from '../database/schema.js';
@@ -72,7 +73,7 @@ const summary = {
 };
 const bodyStart = sql<string>`left(${entries.bodyMd}, ${PREVIEW_SOURCE})`;
 const withPreview = <T extends { excerpt: string; body_start: string }>({ body_start, ...row }: T) => ({ ...row, preview: previewOf(row.excerpt, body_start) });
-const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, read: readSoFar } };
+const detail = { ...summary, body_md: entries.bodyMd, book: { id: books.id, title: books.title, author: books.author, pages: books.pages, year: books.year, synopsis: books.synopsis, cover: bookCover, read: readSoFar } };
 
 const liveCover = and(eq(media.id, entries.coverId), isNull(media.deletedAt));
 const ownBook = eq(books.id, entries.bookId);

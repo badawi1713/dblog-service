@@ -91,11 +91,17 @@ export const books = pgTable('books', {
   title: text().notNull(),
   author: text().notNull().default(''),
   pages: integer().notNull(),
+  /** Tahun rilis, boleh kosong. */
+  year: integer(),
+  synopsis: text().notNull().default(''),
+  coverId: uuid('cover_id').references(() => media.id, { onDelete: 'set null' }),
   ...timestamps,
   ...actors,
 }, (t) => [
+  index('books_cover_id_index').on(t.coverId),
   uniqueIndex('books_title_unique').on(sql`lower(${t.title})`).where(sql`${t.deletedAt} is null`),
   check('books_pages_check', sql`${t.pages} between 1 and 10000`),
+  check('books_year_check', sql`${t.year} between 1000 and 2100`),
 ]);
 
 export const entries = pgTable('entries', {
