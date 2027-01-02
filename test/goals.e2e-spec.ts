@@ -38,7 +38,7 @@ describe('goals', () => {
     await add({ name: 'Terbeli', is_public: true, bought: true, target_at: '2027-01-01T00:00:00+07:00' });
     const shown = await publicGoals();
     expect(shown.map(({ name }: { name: string }) => name)).toEqual(['Dekat', 'Jauh', 'Terbeli']);
-    expect(Object.keys(shown[0]).sort()).toEqual(['bought', 'cover', 'deposits', 'id', 'last_saved_on', 'name', 'note', 'price', 'saved', 'target_at']);
+    expect(Object.keys(shown[0]).sort()).toEqual(['bought', 'cover', 'deposits', 'id', 'last_saved_on', 'name', 'note', 'price', 'saved', 'target_at', 'url']);
   });
 
   it('mencatat tiap kali menabung, juga yang bersamaan, dan menjumlahnya dengan saldo awal', async () => {
@@ -67,8 +67,9 @@ describe('goals', () => {
 
   it('mengubah, menolak versi lama, dan menghapus', async () => {
     const goal = await add({ is_public: true });
-    const body = { ...input, price: 15_000_000, bought: true, is_public: true, updated_at: goal.updated_at };
-    expect((await admin('put', `/goals/${goal.id}`).send(body).expect(200)).body.data).toMatchObject({ price: 15_000_000, bought: true });
+    expect(goal.url).toBe('');
+    const body = { ...input, url: ' https://www.tokopedia.com/toko/kamera?src=a ', price: 15_000_000, bought: true, is_public: true, updated_at: goal.updated_at };
+    expect((await admin('put', `/goals/${goal.id}`).send(body).expect(200)).body.data).toMatchObject({ price: 15_000_000, bought: true, url: 'https://www.tokopedia.com/toko/kamera?src=a' });
     await admin('put', `/goals/${goal.id}`).send(body).expect(409);
     await admin('delete', `/goals/${goal.id}`).expect(204);
     await admin('get', `/goals/${goal.id}`).expect(404);
@@ -76,7 +77,7 @@ describe('goals', () => {
   });
 
   it('memeriksa isian', async () => {
-    const wrong: [object, string][] = [[{ name: ' ' }, 'name'], [{ price: 0 }, 'price'], [{ price: null }, 'price'], [{ price: 1.5 }, 'price'], [{ price: 1e13 }, 'price'], [{ opening: -1 }, 'opening'], [{ target_at: '' }, 'target_at'], [{ target_at: '2027-06-01' }, 'target_at'], [{ cover_id: MISSING }, 'cover_id']];
+    const wrong: [object, string][] = [[{ name: ' ' }, 'name'], [{ price: 0 }, 'price'], [{ price: null }, 'price'], [{ price: 1.5 }, 'price'], [{ price: 1e13 }, 'price'], [{ opening: -1 }, 'opening'], ...['tokopedia.com/kamera', 'javascript:alert(1)', 'ftp://toko.com/a', `https://toko.com/${'a'.repeat(2000)}`].map((url): [object, string] => [{ url }, 'url']), [{ target_at: '' }, 'target_at'], [{ target_at: '2027-06-01' }, 'target_at'], [{ cover_id: MISSING }, 'cover_id']];
     for (const [change, field] of wrong) expect((await admin('post', '/goals').send({ ...input, ...change }).expect(422)).body.error.details[field], field).toBeDefined();
   });
 

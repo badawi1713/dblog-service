@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { webAddress } from '../common/web-address.js';
 import { MAX_RUPIAH } from '../database/schema.js';
 
 const rupiah = (empty: string, min: number, tooLow: string) => z.number(empty).int('Tulis rupiahnya tanpa koma.').min(min, tooLow).max(MAX_RUPIAH, 'Maksimal Rp1 triliun.');
@@ -6,6 +7,8 @@ const rupiah = (empty: string, min: number, tooLow: string) => z.number(empty).i
 export const createGoalSchema = z.strictObject({
   name: z.string().trim().min(1, 'Nama barangnya belum diisi.').max(80, 'Namanya maksimal 80 karakter.'),
   note: z.string().trim().max(200, 'Keterangannya maksimal 200 karakter.').default(''),
+  // Alamat produk di marketplace bisa panjang sekali.
+  url: z.string().trim().pipe(z.union([z.literal(''), webAddress(2000)], 'Tulis alamat lengkap, misalnya https://contoh.com.')).default(''),
   price: rupiah('Harganya belum diisi.', 1, 'Harganya minimal Rp1.'),
   opening: rupiah('Tulis saldonya sebagai angka.', 0, 'Saldonya nggak bisa minus.').default(0),
   target_at: z.iso.datetime({ offset: true, error: 'Pilih tanggal dan jam targetnya.' }),

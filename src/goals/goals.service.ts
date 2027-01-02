@@ -16,6 +16,7 @@ const publicColumns = {
   id: goals.id,
   name: goals.name,
   note: goals.note,
+  url: goals.url,
   price: goals.price,
   saved: sql<number>`${goals.saved} + ${deposits('coalesce(sum(s.amount), 0)')}`.mapWith(Number),
   deposits: sql<number>`${deposits('count(*)::int')}`,
@@ -35,8 +36,8 @@ const columns = {
 };
 type Goal = Awaited<ReturnType<GoalsService['get']>>;
 const wib = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
-const audited = ({ name, note, price, saved, target_at, cover, is_public, bought }: Goal) => ({ name, note, price, saved, target_at: wib.format(target_at), cover_id: cover?.id ?? null, is_public, bought });
-const values = ({ name, note, price, opening, target_at, cover_id, is_public, bought }: CreateGoal) => ({ name, note, price, saved: opening, targetAt: new Date(target_at), coverId: cover_id, isPublic: is_public, bought });
+const audited = ({ name, note, url, price, saved, target_at, cover, is_public, bought }: Goal) => ({ name, note, url, price, saved, target_at: wib.format(target_at), cover_id: cover?.id ?? null, is_public, bought });
+const values = ({ name, note, url, price, opening, target_at, cover_id, is_public, bought }: CreateGoal) => ({ name, note, url, price, saved: opening, targetAt: new Date(target_at), coverId: cover_id, isPublic: is_public, bought });
 
 @Injectable()
 export class GoalsService {

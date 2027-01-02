@@ -327,6 +327,8 @@ export const goals = pgTable('goals', {
   id: id(),
   name: text().notNull(),
   note: text().notNull().default(''),
+  /** Halaman tempat membelinya. Kosong kalau belum ada. */
+  url: text().notNull().default(''),
   /** Rupiah bulat. */
   price: bigint({ mode: 'number' }).notNull(),
   /** Saldo awal, sebelum tabungan dicatat satu per satu. Totalnya adalah ini ditambah semua baris goal_savings. */

@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { PASSPORT_SHOWS, STATUSES } from '../database/schema.js';
+import { webAddress } from '../common/web-address.js';
 
 const text = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`).default('');
 const required = (max: number, message: string) => z.string().trim().min(1, message).max(max, `Maksimal ${max} karakter.`);
-const webUrl = z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: 'Tulis alamat lengkap, misalnya https://contoh.com.' }).max(500, 'Alamatnya maksimal 500 karakter.');
+const webUrl = webAddress(500);
 const names = (max: number) => z.array(z.string().trim().min(1).max(40, 'Tiap nama maksimal 40 karakter.')).max(max, `Maksimal ${max} nama.`).default([]);
 const body = z.string().max(200_000, 'Isinya kepanjangan.').default('');
 const order = 'Tulis angka 0 sampai 999.';
