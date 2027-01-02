@@ -140,4 +140,31 @@ describe('books', () => {
     expect(activity.map(({ action }: { action: string }) => action)).toEqual(['created', 'deleted', 'updated', 'created']);
     expect(activity[0].subject).toBe('Laskar Pelangi');
   });
+
+  it('menyusun rak publik per tahun hanya dari catatan publik', async () => {
+    const shelf = async () => (await api('get', '/bookshelf').expect(200)).body.data;
+    const png = await sharp({ create: { width: 20, height: 30, channels: 3, background: 'red' } }).png().toBuffer();
+    const image = (await admin('post', '/media').field('alt', 'Sampul').attach('file', png, 'a.png').expect(201)).body.data;
+    const book = await add({ author: 'Andrea Hirata', cover_id: image.id });
+    const other = await add({ title: 'Rahasia & <b>x</b>' });
+    expect(await shelf()).toEqual([]);
+    await note(other.id, 10, { status: 'privat' }).expect(201);
+    expect(await shelf()).toEqual([]);
+    await api('get', '/bookshelf/2027/card').expect(404);
+
+    await note(book.id, 100, { title: 'Awal', entry_date: '2026-12-31', minutes_read: 60 }).expect(201);
+    await note(book.id, 50, { title: 'Privat', status: 'privat', minutes_read: 500 }).expect(201);
+    await note(book.id, 30, { title: 'Lanjut', entry_date: '2027-01-01' }).expect(201);
+    await note(book.id, 20, { title: 'Terakhir', minutes_read: 45 }).expect(201);
+    const years = await shelf();
+    expect(years.map((one: { year: number; pages: number; minutes: number }) => [one.year, one.pages, one.minutes])).toEqual([[2027, 50, 45], [2026, 100, 60]]);
+    expect(years[0].books).toEqual([{ id: book.id, title: 'Laskar Pelangi', author: 'Andrea Hirata', pages: 300, cover: expect.objectContaining({ id: image.id }), read_in_year: 50, read: 150, minutes: 45, finished: false, slug: 'terakhir' }]);
+
+    for (const year of [2026, 2027]) {
+      const res = await api('get', `/bookshelf/${year}/card`).expect(200).expect('Content-Type', 'image/jpeg');
+      expect(await sharp(res.body).metadata()).toMatchObject({ width: 1200, height: 630 });
+    }
+    await api('get', '/bookshelf/2020/card').expect(404);
+    await api('get', '/bookshelf/abc/card').expect(422);
+  });
 });
